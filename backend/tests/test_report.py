@@ -825,18 +825,22 @@ def test_resolvers_five_fixed_rows_over_the_rolling_24_hours():
         "twitter", "tiktok", "reddit", "instagram", "facebook",
     ]
     by = {r["platform"]: r for r in out["platforms"]}
-    assert by["twitter"] == {"platform": "twitter", "fetches": 3, "ok": 2,
-                             "top_failure": {"outcome": "not_found", "count": 1},
+    assert by["twitter"] == {"platform": "twitter", "fetches": 3, "worked_visitors": 2,
+                             "failed_visitors": 1,
+                             "top_failure": {"outcome": "not_found", "visitors": 1},
                              "last_failure_min_ago": 12}
-    assert by["tiktok"] == {"platform": "tiktok", "fetches": 0, "ok": 0, "top_failure": None,
+    assert by["tiktok"] == {"platform": "tiktok", "fetches": 0, "worked_visitors": 0,
+                            "failed_visitors": 0, "top_failure": None,
                             "last_failure_min_ago": None}
-    # reddit: not_found and upstream_error tie at 2, the name breaks the tie;
-    # the newest failure is r4, 61 minutes ago
-    assert by["reddit"] == {"platform": "reddit", "fetches": 4, "ok": 0,
-                            "top_failure": {"outcome": "not_found", "count": 2},
+    # reddit: not_found and upstream_error tie at two visitors, the name breaks
+    # the tie; the newest failure is r4, 61 minutes ago
+    assert by["reddit"] == {"platform": "reddit", "fetches": 4, "worked_visitors": 0,
+                            "failed_visitors": 4,
+                            "top_failure": {"outcome": "not_found", "visitors": 2},
                             "last_failure_min_ago": 61}
-    assert by["instagram"] == {"platform": "instagram", "fetches": 1, "ok": 1,
-                               "top_failure": None, "last_failure_min_ago": None}
+    assert by["instagram"] == {"platform": "instagram", "fetches": 1, "worked_visitors": 1,
+                               "failed_visitors": 0, "top_failure": None,
+                               "last_failure_min_ago": None}
     assert by["facebook"]["fetches"] == 0
     # tz does not change the numbers
     assert compute_resolvers(s, 360, NOW) == out
@@ -910,8 +914,8 @@ def test_a_fetch_with_no_outcome_is_no_outcome_row_and_no_resolver_failure():
     ])
     assert compute_report(s, "today", 0, NOW)["outcomes"] == [{"outcome": "ok", "count": 1}]
     assert compute_resolvers(s, 0, NOW)["platforms"][0] == {
-        "platform": "twitter", "fetches": 2, "ok": 1, "top_failure": None,
-        "last_failure_min_ago": None,
+        "platform": "twitter", "fetches": 2, "worked_visitors": 1, "failed_visitors": 0,
+        "top_failure": None, "last_failure_min_ago": None,
     }
 
 
@@ -1081,3 +1085,53 @@ def test_live_counts_visitors_who_hit_a_resolver_error():
     assert compute_report(seeded(rows), "7d", 0, NOW)["live"] == {
         "active_now": 3, "fetches_last_hour": 7, "upstream_visitors_last_hour": 2,
     }
+
+
+# ---- resolver health counts visitors -------------------------------------------
+
+def test_resolvers_count_a_retrying_visitor_once():
+    # One hash retrying a dead link 300 times is one failed visitor, so the five
+    # people it worked for still outweigh it. top_failure counts the visitors
+    # who hit each failure: "bot" counts under both of its own, and "d" makes
+    # not_found two against upstream_error's one.
+    rows = [(at(minutes=-30), "fetch", "not_found", None, "bot", "twitter")] * 300
+    rows += [(at(minutes=-30), "fetch", "upstream_error", None, "bot", "twitter")]
+    rows += [(at(minutes=-20), "fetch", "ok", None, f"g{i}", "twitter") for i in range(1, 6)]
+    rows += [(at(minutes=-5), "fetch", "not_found", None, "d", "twitter")]
+    assert compute_resolvers(seeded(rows), 0, NOW)["platforms"][0] == {
+        "platform": "twitter", "fetches": 307, "worked_visitors": 5, "failed_visitors": 2,
+        "top_failure": {"outcome": "not_found", "visitors": 2}, "last_failure_min_ago": 5,
+    }
+
+
+def test_resolvers_two_platforms_one_visitor():
+    # Worked on twitter and failed on tiktok: each platform counts the hash on
+    # its own row.
+    s = seeded([
+        (at(minutes=-10), "fetch", "ok", None, "m", "twitter"),
+        (at(minutes=-10), "fetch", "upstream_error", None, "m", "tiktok"),
+    ])
+    by = {r["platform"]: r for r in compute_resolvers(s, 0, NOW)["platforms"]}
+    assert by["twitter"] == {"platform": "twitter", "fetches": 1, "worked_visitors": 1,
+                             "failed_visitors": 0, "top_failure": None,
+                             "last_failure_min_ago": None}
+    assert by["tiktok"] == {"platform": "tiktok", "fetches": 1, "worked_visitors": 0,
+                            "failed_visitors": 1,
+                            "top_failure": {"outcome": "upstream_error", "visitors": 1},
+                            "last_failure_min_ago": 10}
+
+
+def test_resolvers_group_on_the_hash_alone_whatever_the_tz():
+    # tz +360 puts the owner's local midnight at 18:00 UTC, inside the rolling
+    # 24 hours. The card has no days, so one hash on both sides of it is still
+    # one visitor, at any tz.
+    s = seeded([
+        ("2026-09-22 17:50:00", "fetch", "not_found", None, "x", "twitter"),
+        ("2026-09-22 18:10:00", "fetch", "not_found", None, "x", "twitter"),
+    ])
+    out = compute_resolvers(s, 360, NOW)
+    assert out["platforms"][0] == {
+        "platform": "twitter", "fetches": 2, "worked_visitors": 0, "failed_visitors": 1,
+        "top_failure": {"outcome": "not_found", "visitors": 1}, "last_failure_min_ago": 800,
+    }
+    assert compute_resolvers(s, 0, NOW) == out

@@ -219,10 +219,12 @@ def test_resolvers_gate_and_five_fixed_rows(enabled_client):
     rows = r.json()["platforms"]
     assert [row["platform"] for row in rows] == ["twitter", "tiktok", "reddit", "instagram",
                                                  "facebook"]
-    assert rows[0] == {"platform": "twitter", "fetches": 2, "ok": 1,
-                       "top_failure": {"outcome": "not_found", "count": 1},
+    assert rows[0] == {"platform": "twitter", "fetches": 2, "worked_visitors": 1,
+                       "failed_visitors": 1,
+                       "top_failure": {"outcome": "not_found", "visitors": 1},
                        "last_failure_min_ago": 2}
-    assert rows[1] == {"platform": "tiktok", "fetches": 0, "ok": 0, "top_failure": None,
+    assert rows[1] == {"platform": "tiktok", "fetches": 0, "worked_visitors": 0,
+                       "failed_visitors": 0, "top_failure": None,
                        "last_failure_min_ago": None}
 
 

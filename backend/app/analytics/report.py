@@ -600,25 +600,43 @@ def compute_resolvers(store: Store, tz: int, now: datetime) -> dict:
     only (spec B5). Always the five platforms in a fixed order. `tz` is
     accepted for symmetry with the report; the response carries no clock
     times, so it does not influence the numbers. `now` must be aware: a naive
-    one raises ValueError, as it does for the report."""
+    one raises ValueError, as it does for the report.
+
+    `fetches` is the raw count of lookups. `worked_visitors` and
+    `failed_visitors` follow the report's rule, grouped on the visitor hash
+    alone because the card has no days: worked with an ok fetch and no
+    failure, failed with at least one failure, neither when no fetch got an
+    outcome. `top_failure` is the failure the most visitors hit, ties by name;
+    unlike the report's outcomes, a visitor who hit two failures counts toward
+    both."""
     now_utc = _local_now(now, 0)  # naive UTC, behind the report's aware-now guard
     start, end = _fmt(now_utc - timedelta(hours=24)), _fmt(now_utc)
-    failed = "type='fetch' AND platform IS NOT NULL AND outcome IS NOT NULL AND outcome != 'ok'"
+    failed = f"{_FAILURE} AND platform IS NOT NULL"
     counts = {r["platform"]: r for r in store.query(
-        "SELECT platform, COUNT(*) AS fetches, "
-        "COALESCE(SUM(CASE WHEN outcome='ok' THEN 1 ELSE 0 END), 0) AS ok "
+        "SELECT platform, COUNT(*) AS fetches "
         "FROM events WHERE ts >= ? AND ts < ? AND type='fetch' AND platform IS NOT NULL "
         "GROUP BY platform",
         [start, end],
     )}
+    visitors = {r["platform"]: r for r in store.query(
+        "SELECT platform, "
+        "COALESCE(SUM(CASE WHEN o = 1 AND x = 0 THEN 1 ELSE 0 END), 0) AS worked, "
+        "COALESCE(SUM(x), 0) AS failed "
+        "FROM (SELECT platform, visitor, "
+        "MAX(CASE WHEN outcome='ok' THEN 1 ELSE 0 END) AS o, "
+        f"MAX(CASE WHEN {_FAILURE} THEN 1 ELSE 0 END) AS x "
+        "FROM events WHERE ts >= ? AND ts < ? AND type='fetch' AND platform IS NOT NULL "
+        "GROUP BY platform, visitor) GROUP BY platform",
+        [start, end],
+    )}
     top: dict[str, dict] = {}
     for r in store.query(
-        "SELECT platform, outcome, COUNT(*) AS count FROM events "
+        "SELECT platform, outcome, COUNT(DISTINCT visitor) AS visitors FROM events "
         f"WHERE ts >= ? AND ts < ? AND {failed} "
-        "GROUP BY platform, outcome ORDER BY count DESC, outcome ASC",
+        "GROUP BY platform, outcome ORDER BY visitors DESC, outcome ASC",
         [start, end],
     ):
-        top.setdefault(r["platform"], {"outcome": r["outcome"], "count": r["count"]})
+        top.setdefault(r["platform"], {"outcome": r["outcome"], "visitors": r["visitors"]})
     last = {r["platform"]: r["last"] for r in store.query(
         f"SELECT platform, MAX(ts) AS last FROM events WHERE ts >= ? AND ts < ? AND {failed} "
         "GROUP BY platform",
@@ -627,11 +645,13 @@ def compute_resolvers(store: Store, tz: int, now: datetime) -> dict:
     rows = []
     for platform in PLATFORMS:
         c = counts.get(platform)
+        v = visitors.get(platform, {"worked": 0, "failed": 0})
         last_ts = last.get(platform)
         rows.append({
             "platform": platform,
             "fetches": c["fetches"] if c else 0,
-            "ok": c["ok"] if c else 0,
+            "worked_visitors": v["worked"],
+            "failed_visitors": v["failed"],
             "top_failure": top.get(platform),
             "last_failure_min_ago": _minutes_ago(last_ts, now) if last_ts else None,
         })
