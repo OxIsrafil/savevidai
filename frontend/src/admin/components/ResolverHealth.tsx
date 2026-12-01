@@ -9,7 +9,8 @@ const TONE_COLOR = { green: COLORS.green, yellow: COLORS.yellow, red: COLORS.red
 
 /**
  * The rolling 24 hours per resolver: visitors and lookups, the share of visitors whose links all
- * worked, the failure the most visitors hit, the last failure.
+ * worked, the failure the most visitors hit, the last failure. A U+00A0 keeps each number with its
+ * unit, so a long row wraps only between its clauses.
  */
 export function ResolverHealth({ data, failed }: { data: Resolvers | null; failed: boolean }) {
   return (
@@ -24,8 +25,8 @@ export function ResolverHealth({ data, failed }: { data: Resolvers | null; faile
                 <div className="min-w-0">
                   <p className="text-sm text-text-primary">{platformName(row.platform)}</p>
                   <p className="text-xs text-text-muted">
-                    {`${formatCount(visitors)} ${visitors === 1 ? "visitor" : "visitors"}, ${formatCount(row.fetches)} ${row.fetches === 1 ? "lookup" : "lookups"}`}
-                    {row.top_failure ? `, ${outcomeLabel(row.top_failure.outcome)} for ${formatCount(row.top_failure.visitors)}` : ""}
+                    {`${formatCount(visitors)}\u00a0${visitors === 1 ? "visitor" : "visitors"}, ${formatCount(row.fetches)}\u00a0${row.fetches === 1 ? "lookup" : "lookups"}`}
+                    {row.top_failure ? `, ${outcomeLabel(row.top_failure.outcome)} for\u00a0${formatCount(row.top_failure.visitors)}` : ""}
                     {row.last_failure_min_ago != null ? `, last failed ${formatAgo(row.last_failure_min_ago)}` : ""}
                   </p>
                 </div>

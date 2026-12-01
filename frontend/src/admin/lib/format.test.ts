@@ -79,13 +79,20 @@ test("peak note, span line and clock", () => {
 });
 
 test("formatAgo: just now under 1, minutes under 60, then hours", () => {
-  expect(formatAgo(0)).toBe("just now");
-  expect(formatAgo(0.9)).toBe("just now");
-  expect(formatAgo(1)).toBe("1 min ago");
-  expect(formatAgo(12)).toBe("12 min ago");
-  expect(formatAgo(59)).toBe("59 min ago");
-  expect(formatAgo(60)).toBe("1 h ago");
-  expect(formatAgo(190)).toBe("3 h ago");
+  expect(formatAgo(0)).toBe("just\u00a0now");
+  expect(formatAgo(0.9)).toBe("just\u00a0now");
+  expect(formatAgo(1)).toBe("1\u00a0min\u00a0ago");
+  expect(formatAgo(12)).toBe("12\u00a0min\u00a0ago");
+  expect(formatAgo(59)).toBe("59\u00a0min\u00a0ago");
+  expect(formatAgo(60)).toBe("1\u00a0h\u00a0ago");
+  expect(formatAgo(190)).toBe("3\u00a0h\u00a0ago");
+});
+
+test("formatAgo joins its words with U+00A0, never a plain space, so a wrapping line keeps them together", () => {
+  for (const ago of [formatAgo(0), formatAgo(12), formatAgo(190)]) {
+    expect(ago).toContain("\u00a0");
+    expect(ago).not.toContain(" ");
+  }
 });
 
 test("utcMidnightLocal turns a tz offset into the local clock time of midnight UTC", () => {

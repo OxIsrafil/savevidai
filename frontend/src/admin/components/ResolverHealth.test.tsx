@@ -24,6 +24,14 @@ test("five rows with visitors and lookups, a coloured success rate, the top fail
   expect(within(rows[4]).queryByText(/%$/)).not.toBeInTheDocument();
 });
 
+test("a row keeps each number with its unit and wraps only between clauses", () => {
+  render(<ResolverHealth data={RESOLVERS} failed={false} />);
+  const rows = screen.getAllByRole("listitem");
+  const line = within(rows[0]).getByText("65 visitors, 574 lookups, Deleted or missing for 3, last failed 12 min ago");
+  // getByText and toHaveTextContent read U+00A0 as a space, so this checks the raw text.
+  expect(line.textContent).toBe("65\u00a0visitors, 574\u00a0lookups, Deleted or missing for\u00a03, last failed 12\u00a0min\u00a0ago");
+});
+
 test("one visitor and one lookup read in the singular", () => {
   const none = (platform: string): ResolverRow => ({ platform, fetches: 0, worked_visitors: 0, failed_visitors: 0, top_failure: null, last_failure_min_ago: null });
   const twitter: ResolverRow = { platform: "twitter", fetches: 1, worked_visitors: 1, failed_visitors: 0, top_failure: null, last_failure_min_ago: null };

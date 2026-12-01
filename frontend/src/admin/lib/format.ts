@@ -73,11 +73,12 @@ export function formatClock(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-/** "just now" under 1, "12 min ago" under 60, then "3 h ago" (spec B5). */
+/** "just now" under 1, "12 min ago" under 60, then "3 h ago" (spec B5). Every space is U+00A0, so a
+ *  wrapping line never splits a number from its unit. */
 export function formatAgo(minutes: number): string {
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${Math.floor(minutes)} min ago`;
-  return `${Math.floor(minutes / 60)} h ago`;
+  if (minutes < 1) return "just\u00a0now";
+  if (minutes < 60) return `${Math.floor(minutes)}\u00a0min\u00a0ago`;
+  return `${Math.floor(minutes / 60)}\u00a0h\u00a0ago`;
 }
 
 /** Midnight UTC on the owner's clock, from the tz offset in minutes east of UTC. */
