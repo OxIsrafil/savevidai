@@ -45,6 +45,10 @@ export function PhotoGrid({
   // a slideshow does not become one popup per photo.
   function gate(save: () => void) {
     return (e: MouseEvent<HTMLButtonElement>) => {
+      // The second click of a double-click is never a new save. After the
+      // popup's Download closes it, that click lands on whatever button was
+      // under the popup, and on an unlocked grid it would start a save.
+      if (e.detail > 1) return;
       if (hasTappedFollow()) {
         save();
         return;

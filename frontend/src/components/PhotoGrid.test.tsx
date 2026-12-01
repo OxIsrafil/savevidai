@@ -357,6 +357,27 @@ test("after the Follow tap, later photo saves start at once with no popup", asyn
   await userEvent.click(tile);
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(downloads(fetchMock)).toHaveLength(2));
+  const beacons = fetchMock.mock.calls.filter(([u]) => String(u) === "/api/event");
+  expect(beacons).toHaveLength(2);
+});
+
+test("the second click of a double-click on the popup's Download starts no other save", async () => {
+  forgetFollowTap();
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  captureSavedNames();
+  render(<PhotoGrid photos={PHOTOS} audio={AUDIO} handle="ada" id="222" platform="tiktok" />);
+  const first = screen.getByRole("button", { name: /save photo 1/i });
+  await userEvent.click(first);
+  const dialog = screen.getByRole("dialog");
+  tapFollow(within(dialog).getByRole("link"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Download" }), { detail: 1 });
+  // The first click closed the popup, so the second lands on whatever was under it.
+  const under = screen.getByRole("button", { name: /save photo 3/i });
+  fireEvent.click(under, { detail: 2 });
+  await waitFor(() => expect(first).toHaveAttribute("data-state", "saved"));
+  expect(downloads(fetchMock)).toEqual(["https://p16-sign.tiktokcdn.com/photo1.jpeg"]);
+  expect(under).toHaveAttribute("data-state", "idle");
 });
 
 test("the popup takes the strings it is given", async () => {
