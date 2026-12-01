@@ -222,9 +222,9 @@ test("the eight tiles read from the 7d report", async () => {
   render(<AnalyticsPage {...props()} />);
   await screen.findByText("Sep 17 to Sep 23, your local time");
   const tile = (label: string) => within(screen.getByText(label).closest(".rounded-card") as HTMLElement);
-  expect(tile("Success rate").getByText("91%")).toBeInTheDocument();
+  expect(tile("Success rate").getByText("89%")).toBeInTheDocument();
   expect(tile("Success rate").getByText("+2%")).toHaveAttribute("title", "Compared with the 7 days before");
-  expect(tile("Success rate").getByText("links that returned media")).toBeInTheDocument();
+  expect(tile("Success rate").getByText("visitors whose links all worked")).toBeInTheDocument();
   expect(tile("Conversion").getByText("68%")).toBeInTheDocument();
   expect(tile("Conversion").getByText("0%")).toBeInTheDocument();
   expect(tile("Conversion").getByText("visitors who downloaded")).toBeInTheDocument();
@@ -244,7 +244,7 @@ test("the eight tiles read from the 7d report", async () => {
   expect(tile("Peak at once").queryByText(/%$/)).not.toBeInTheDocument();
   expect(tile("Resolver errors").getByText("17")).toBeInTheDocument();
   expect(tile("Resolver errors").getByText("-19%").className).toContain("text-success");
-  expect(tile("Resolver errors").getByText("failures on our side")).toBeInTheDocument();
+  expect(tile("Resolver errors").getByText("visitors who hit one")).toBeInTheDocument();
 });
 
 test("today: Visitors a day shows a dash with no delta; the hours panel counts quiet hours", async () => {
@@ -273,11 +273,11 @@ test("panels: funnel, outcomes, platforms, qualities, countries, pages, hours, v
   expect(funnel.getByText("80%")).toBeInTheDocument();
 
   const outcomes = panel("Fetch outcomes");
-  expect(outcomes.getByText("What happened to each link")).toBeInTheDocument();
+  expect(outcomes.getByText("Each visitor counted once a day")).toBeInTheDocument();
   expect(outcomes.getAllByText("Worked")).toHaveLength(2);
-  expect(outcomes.getAllByText("91%")).toHaveLength(2);
+  expect(outcomes.getAllByText("89%")).toHaveLength(2);
   expect(outcomes.getAllByText("Deleted or missing")).toHaveLength(2);
-  expect(outcomes.getAllByText("163")).toHaveLength(2);
+  expect(outcomes.getAllByText("80")).toHaveLength(2);
   expect(outcomes.getByText("Failed on our side")).toBeInTheDocument();
   expect(outcomes.getByText("Resolver error")).toBeInTheDocument();
   expect(outcomes.getByText("Unsupported post")).toBeInTheDocument();

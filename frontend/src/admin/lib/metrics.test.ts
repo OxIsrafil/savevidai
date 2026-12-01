@@ -28,7 +28,7 @@ test("ratio is null on a zero denominator", () => {
 });
 
 test("tile ratios from the 7d fixture", () => {
-  expect(successRate(t)).toBeCloseTo(2559 / 2812);
+  expect(successRate(t)).toBeCloseTo(1240 / 1388);
   expect(conversion(t)).toBeCloseTo(1187 / 1742);
   expect(downloadsPerVisitor(t)).toBeCloseTo(2310 / 1742);
   expect(visitorsADay(t)).toBe(261);
@@ -41,7 +41,7 @@ test("today has no complete day, so visitors a day is null", () => {
 });
 
 test("ratio deltas compare the ratio itself and are null without a previous period", () => {
-  expect(ratioDelta(successRate, t, p)).toBeCloseTo((2559 / 2812 - 2319 / 2590) / (2319 / 2590));
+  expect(ratioDelta(successRate, t, p)).toBeCloseTo((1240 / 1388 - 1131 / 1290) / (1131 / 1290));
   expect(ratioDelta(successRate, t, null)).toBeNull();
   expect(ratioDelta(visitorsADay, REPORT_TODAY.totals, REPORT_TODAY.previous)).toBeNull();
   expect(ratioDelta(successRate, REPORT_90D.totals, REPORT_90D.previous)).toBeNull();

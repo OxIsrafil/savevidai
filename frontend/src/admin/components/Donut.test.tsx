@@ -12,7 +12,7 @@ const SLICES = REPORT_7D.platforms.map((p, i) => ({
   value: p.fetches,
   color: SERIES[i],
   display: formatCount(p.fetches),
-  hint: `${formatShare(ratio(p.ok, p.fetches))} worked`,
+  hint: `${formatShare(ratio(p.worked_visitors, p.worked_visitors + p.failed_visitors))} worked`,
 }));
 
 test("a fixed 176px ring with the total in the centre and a legend of name, fetches, percent and worked share", () => {

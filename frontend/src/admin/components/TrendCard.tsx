@@ -13,7 +13,7 @@ export const METRICS: { key: SeriesMetric; label: string; color: string; invert?
   { key: "visitors", label: "Visitors", color: COLORS.teal },
   { key: "fetches", label: "Fetches", color: COLORS.blue },
   { key: "downloads", label: "Downloads", color: COLORS.green },
-  { key: "failed_fetches", label: "Failed fetches", color: COLORS.red, invert: true },
+  { key: "failed_visitors", label: "Failed visitors", color: COLORS.red, invert: true },
 ];
 
 /** Tests pass a fixed size because ResponsiveContainer measures 0x0 under jsdom. */

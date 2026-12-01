@@ -137,7 +137,7 @@ function RangeBody({ report, compare }: { report: Report; compare: string }) {
   return (
     <>
       <Reveal i={3} className="mt-4 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Kpi icon={CircleCheck} color={COLORS.green} label="Success rate" value={formatShare(successRate(t))} sub="links that returned media" delta={ratioDelta(successRate, t, p)} compare={compare} />
+        <Kpi icon={CircleCheck} color={COLORS.green} label="Success rate" value={formatShare(successRate(t))} sub="visitors whose links all worked" delta={ratioDelta(successRate, t, p)} compare={compare} />
         <Kpi icon={MousePointerClick} color={COLORS.purple} label="Conversion" value={formatShare(conversion(t))} sub="visitors who downloaded" delta={ratioDelta(conversion, t, p)} compare={compare} />
         <Kpi icon={Download} color={COLORS.blue} label="Downloads per visitor" value={formatRatio(downloadsPerVisitor(t))} sub="per visitor a day" delta={ratioDelta(downloadsPerVisitor, t, p)} compare={compare} />
         <Kpi
@@ -152,7 +152,7 @@ function RangeBody({ report, compare }: { report: Report; compare: string }) {
         <Kpi icon={RotateCcw} color={COLORS.orange} label="Returning" value={formatShare(returningShare(t))} sub="of visitors came back" delta={ratioDelta(returningShare, t, p)} compare={compare} />
         <Kpi icon={Eye} color={COLORS.indigo} label="Page views" value={formatCount(t.page_views)} sub={`${formatRatio(viewsPerVisitor(t))} per visitor`} delta={countDelta((x) => x.page_views, t, p)} compare={compare} />
         <Kpi icon={Activity} color={COLORS.yellow} label="Peak at once" value={report.peak ? formatCount(report.peak.count) : DASH} sub={report.peak ? formatPeak(report.peak) : undefined} />
-        <Kpi icon={TriangleAlert} color={COLORS.red} label="Resolver errors" value={formatCount(t.upstream_errors)} sub="failures on our side" delta={countDelta((x) => x.upstream_errors, t, p)} compare={compare} invert />
+        <Kpi icon={TriangleAlert} color={COLORS.red} label="Resolver errors" value={formatCount(t.upstream_visitors)} sub="visitors who hit one" delta={countDelta((x) => x.upstream_visitors, t, p)} compare={compare} invert />
       </Reveal>
 
       <Reveal i={4} className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -170,7 +170,7 @@ function RangeBody({ report, compare }: { report: Report; compare: string }) {
             <EmptyState text={NO_VISITS} />
           )}
         </Panel>
-        <Panel title="Fetch outcomes" hint="What happened to each link">
+        <Panel title="Fetch outcomes" hint="Each visitor counted once a day">
           {t.fetches > 0 ? (
             <>
               <MiniStats
@@ -201,7 +201,7 @@ function RangeBody({ report, compare }: { report: Report; compare: string }) {
                 value: pl.fetches,
                 color: SERIES[i % SERIES.length],
                 display: formatCount(pl.fetches),
-                hint: `${formatShare(ratio(pl.ok, pl.fetches))} worked`,
+                hint: `${formatShare(ratio(pl.worked_visitors, pl.worked_visitors + pl.failed_visitors))} worked`,
               })),
               ...(otherLinks > 0 ? [{ key: "other-links", label: "Other links", value: otherLinks, color: COLORS.gray, display: formatCount(otherLinks), muted: true }] : []),
             ]}

@@ -2,32 +2,32 @@ import type { RangeKey, Report, Resolvers, SeriesPoint, SeriesValues } from "../
 
 // Fixed "now": 2026-09-23 07:30 UTC, owner at tz +360 (13:30 local). Matches the backend tests.
 
-const LIVE = { active_now: 6, fetches_last_hour: 27, upstream_last_hour: 0 };
+const LIVE = { active_now: 6, fetches_last_hour: 27, upstream_visitors_last_hour: 0 };
 
-function values(visitors: number, fetches: number, downloads: number, failed_fetches: number): SeriesValues {
-  return { visitors, fetches, downloads, failed_fetches };
+function values(visitors: number, fetches: number, downloads: number, failed_visitors: number): SeriesValues {
+  return { visitors, fetches, downloads, failed_visitors };
 }
 
-// Sep 17 to Sep 23 (last day partial at 13:30 local): visitors, fetches, downloads, failed.
+// Sep 17 to Sep 23 (last day partial at 13:30 local): visitors, fetches, downloads, failed visitors.
 const DAYS_7: [string, SeriesValues][] = [
-  ["2026-09-17", values(248, 402, 331, 37)],
-  ["2026-09-18", values(255, 415, 342, 39)],
-  ["2026-09-19", values(271, 438, 356, 40)],
-  ["2026-09-20", values(283, 461, 379, 41)],
-  ["2026-09-21", values(262, 419, 344, 38)],
-  ["2026-09-22", values(247, 397, 326, 35)],
-  ["2026-09-23", values(176, 280, 232, 23)],
+  ["2026-09-17", values(248, 402, 331, 22)],
+  ["2026-09-18", values(255, 415, 342, 23)],
+  ["2026-09-19", values(271, 438, 356, 23)],
+  ["2026-09-20", values(283, 461, 379, 24)],
+  ["2026-09-21", values(262, 419, 344, 22)],
+  ["2026-09-22", values(247, 397, 326, 20)],
+  ["2026-09-23", values(176, 280, 232, 14)],
 ];
 
 // Sep 10 to Sep 16, cut at the same hour on the last day.
 const DAYS_7_PREV: [string, SeriesValues][] = [
-  ["2026-09-10", values(231, 372, 308, 40)],
-  ["2026-09-11", values(226, 364, 302, 38)],
-  ["2026-09-12", values(238, 381, 316, 41)],
-  ["2026-09-13", values(252, 409, 339, 43)],
-  ["2026-09-14", values(244, 396, 328, 40)],
-  ["2026-09-15", values(258, 411, 340, 37)],
-  ["2026-09-16", values(161, 257, 212, 32)],
+  ["2026-09-10", values(231, 372, 308, 24)],
+  ["2026-09-11", values(226, 364, 302, 22)],
+  ["2026-09-12", values(238, 381, 316, 25)],
+  ["2026-09-13", values(252, 409, 339, 26)],
+  ["2026-09-14", values(244, 396, 328, 24)],
+  ["2026-09-15", values(258, 411, 340, 22)],
+  ["2026-09-16", values(161, 257, 212, 16)],
 ];
 
 export const REPORT_7D: Report = {
@@ -40,9 +40,9 @@ export const REPORT_7D: Report = {
     visitors: 1742,
     page_views: 2236,
     fetches: 2812,
-    ok_fetches: 2559,
-    failed_fetches: 253,
-    upstream_errors: 17,
+    worked_visitors: 1240,
+    failed_visitors: 148,
+    upstream_visitors: 17,
     downloads: 2310,
     downloaded_visitors: 1187,
     new_visitors: 1120,
@@ -54,9 +54,9 @@ export const REPORT_7D: Report = {
     visitors: 1610,
     page_views: 2040,
     fetches: 2590,
-    ok_fetches: 2319,
-    failed_fetches: 271,
-    upstream_errors: 21,
+    worked_visitors: 1131,
+    failed_visitors: 159,
+    upstream_visitors: 21,
     downloads: 2145,
     downloaded_visitors: 1098,
     new_visitors: 1050,
@@ -68,20 +68,20 @@ export const REPORT_7D: Report = {
   peak: { count: 14, day: "2026-09-20", time: "21:15" },
   funnel: { visitors: 1742, fetched: 1388, got_result: 1296, downloaded: 1187 },
   outcomes: [
-    { outcome: "ok", count: 2559 },
-    { outcome: "not_found", count: 163 },
-    { outcome: "invalid_url", count: 56 },
+    { outcome: "ok", count: 1240 },
+    { outcome: "not_found", count: 80 },
+    { outcome: "invalid_url", count: 32 },
     { outcome: "upstream_error", count: 17 },
     { outcome: "private_or_restricted", count: 8 },
-    { outcome: "no_video", count: 6 },
-    { outcome: "unsupported_post", count: 3 },
+    { outcome: "no_video", count: 7 },
+    { outcome: "unsupported_post", count: 4 },
   ],
   platforms: [
-    { platform: "twitter", fetches: 1684, ok: 1552, downloads: 1389 },
-    { platform: "tiktok", fetches: 612, ok: 551, downloads: 503 },
-    { platform: "instagram", fetches: 298, ok: 262, downloads: 236 },
-    { platform: "reddit", fetches: 141, ok: 124, downloads: 112 },
-    { platform: "facebook", fetches: 77, ok: 70, downloads: 70 },
+    { platform: "twitter", fetches: 1684, downloads: 1389, worked_visitors: 760, failed_visitors: 62 },
+    { platform: "tiktok", fetches: 612, downloads: 503, worked_visitors: 270, failed_visitors: 32 },
+    { platform: "instagram", fetches: 298, downloads: 236, worked_visitors: 118, failed_visitors: 22 },
+    { platform: "reddit", fetches: 141, downloads: 112, worked_visitors: 60, failed_visitors: 7 },
+    { platform: "facebook", fetches: 77, downloads: 70, worked_visitors: 32, failed_visitors: 5 },
   ],
   qualities: [
     { quality: "1080p", count: 1102 },
@@ -135,9 +135,9 @@ export const REPORT_7D: Report = {
 };
 
 /**
- * The 7-day report the way production shapes the platforms panel: the 56 invalid_url fetches
- * were links no platform matched, so they carry no platform (resolve.py records them without
- * one) and the platforms sum to 2,756 of the 2,812 fetches.
+ * The 7-day report the way production shapes the platforms panel: 56 fetches were links no
+ * platform matched, so they carry no platform (resolve.py records an invalid_url without one)
+ * and the platforms sum to 2,756 of the 2,812 fetches.
  */
 export const REPORT_7D_NO_PLATFORM: Report = {
   ...REPORT_7D,
@@ -186,14 +186,15 @@ export const REPORT_TODAY: Report = {
   has_previous: true,
   window: { start: "2026-09-23", end: "2026-09-23" },
   // visitors is the visitor-day count (176); the hourly series sums to 184 because a
-  // person active in two hours counts in both buckets (spec B3).
+  // person active in two hours counts in both buckets (spec B3). failed_visitors works the
+  // same way: the hourly values sum to 23 and 21, above the totals' 14 and 13.
   totals: {
     visitors: 176,
     page_views: 231,
     fetches: 280,
-    ok_fetches: 257,
-    failed_fetches: 23,
-    upstream_errors: 2,
+    worked_visitors: 126,
+    failed_visitors: 14,
+    upstream_visitors: 2,
     downloads: 232,
     downloaded_visitors: 118,
     new_visitors: 121,
@@ -205,9 +206,9 @@ export const REPORT_TODAY: Report = {
     visitors: 161,
     page_views: 208,
     fetches: 257,
-    ok_fetches: 236,
-    failed_fetches: 21,
-    upstream_errors: 1,
+    worked_visitors: 115,
+    failed_visitors: 13,
+    upstream_visitors: 1,
     downloads: 212,
     downloaded_visitors: 106,
     new_visitors: 108,
@@ -224,18 +225,18 @@ export const REPORT_TODAY: Report = {
   peak: { count: 9, day: "2026-09-23", time: "12:40" },
   funnel: { visitors: 176, fetched: 140, got_result: 130, downloaded: 118 },
   outcomes: [
-    { outcome: "ok", count: 257 },
-    { outcome: "not_found", count: 15 },
-    { outcome: "invalid_url", count: 5 },
+    { outcome: "ok", count: 126 },
+    { outcome: "not_found", count: 8 },
+    { outcome: "invalid_url", count: 3 },
     { outcome: "upstream_error", count: 2 },
     { outcome: "no_video", count: 1 },
   ],
   platforms: [
-    { platform: "twitter", fetches: 168, ok: 155, downloads: 139 },
-    { platform: "tiktok", fetches: 61, ok: 56, downloads: 50 },
-    { platform: "instagram", fetches: 30, ok: 27, downloads: 24 },
-    { platform: "reddit", fetches: 14, ok: 12, downloads: 12 },
-    { platform: "facebook", fetches: 7, ok: 7, downloads: 7 },
+    { platform: "twitter", fetches: 168, downloads: 139, worked_visitors: 77, failed_visitors: 6 },
+    { platform: "tiktok", fetches: 61, downloads: 50, worked_visitors: 28, failed_visitors: 2 },
+    { platform: "instagram", fetches: 30, downloads: 24, worked_visitors: 12, failed_visitors: 3 },
+    { platform: "reddit", fetches: 14, downloads: 12, worked_visitors: 6, failed_visitors: 1 },
+    { platform: "facebook", fetches: 7, downloads: 7, worked_visitors: 3, failed_visitors: 0 },
   ],
   qualities: [
     { quality: "1080p", count: 111 },
@@ -308,7 +309,7 @@ const N90 = 90;
 const V90 = spread(22646, N90, 1);
 const F90 = spread(36556, N90, 2);
 const D90 = spread(30030, N90, 3);
-const X90 = spread(3289, N90, 4);
+const X90 = spread(1924, N90, 4);
 
 function times13<T extends object, K extends keyof T>(rows: T[], key: K): T[] {
   return rows.map((r) => ({ ...r, [key]: (r[key] as number) * 13 }));
@@ -324,9 +325,9 @@ export const REPORT_90D: Report = {
     visitors: 22646,
     page_views: 29068,
     fetches: 36556,
-    ok_fetches: 33267,
-    failed_fetches: 3289,
-    upstream_errors: 221,
+    worked_visitors: 16120,
+    failed_visitors: 1924,
+    upstream_visitors: 221,
     downloads: 30030,
     downloaded_visitors: 15431,
     new_visitors: 14560,
@@ -344,7 +345,13 @@ export const REPORT_90D: Report = {
   peak: { count: 19, day: "2026-08-30", time: "20:35" },
   funnel: { visitors: 22646, fetched: 18044, got_result: 16848, downloaded: 15431 },
   outcomes: times13(REPORT_7D.outcomes, "count"),
-  platforms: REPORT_7D.platforms.map((p) => ({ ...p, fetches: p.fetches * 13, ok: p.ok * 13, downloads: p.downloads * 13 })),
+  platforms: REPORT_7D.platforms.map((p) => ({
+    ...p,
+    fetches: p.fetches * 13,
+    downloads: p.downloads * 13,
+    worked_visitors: p.worked_visitors * 13,
+    failed_visitors: p.failed_visitors * 13,
+  })),
   qualities: times13(REPORT_7D.qualities, "count"),
   countries: times13(REPORT_7D.countries, "visitors"),
   pages: times13(REPORT_7D.pages, "views"),
@@ -364,9 +371,9 @@ export const EMPTY_REPORT: Report = {
     visitors: 0,
     page_views: 0,
     fetches: 0,
-    ok_fetches: 0,
-    failed_fetches: 0,
-    upstream_errors: 0,
+    worked_visitors: 0,
+    failed_visitors: 0,
+    upstream_visitors: 0,
     downloads: 0,
     downloaded_visitors: 0,
     new_visitors: 0,
@@ -385,7 +392,7 @@ export const EMPTY_REPORT: Report = {
   pages: [],
   hours: Array.from({ length: 24 }, (_, hour) => ({ hour, fetches: 0 })),
   sources: [],
-  live: { active_now: 0, fetches_last_hour: 0, upstream_last_hour: 0 },
+  live: { active_now: 0, fetches_last_hour: 0, upstream_visitors_last_hour: 0 },
 };
 
 /** One report per range for the fake server. 30d is a stand-in shaped like 7d (range switching tests only). */

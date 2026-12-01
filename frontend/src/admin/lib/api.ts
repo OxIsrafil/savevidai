@@ -8,9 +8,9 @@ export type Totals = {
   visitors: number;
   page_views: number;
   fetches: number;
-  ok_fetches: number;
-  failed_fetches: number;
-  upstream_errors: number;
+  worked_visitors: number;
+  failed_visitors: number;
+  upstream_visitors: number;
   downloads: number;
   downloaded_visitors: number;
   new_visitors: number;
@@ -19,7 +19,7 @@ export type Totals = {
   complete_day_visitors: number;
 };
 
-export type SeriesValues = { visitors: number; fetches: number; downloads: number; failed_fetches: number };
+export type SeriesValues = { visitors: number; fetches: number; downloads: number; failed_visitors: number };
 export type SeriesMetric = keyof SeriesValues;
 
 /** Hourly buckets (today) carry integer keys 0..23; daily buckets carry "YYYY-MM-DD". */
@@ -35,13 +35,13 @@ export type SeriesPoint = {
 export type Peak = { count: number; day: string; time: string };
 export type Funnel = { visitors: number; fetched: number; got_result: number; downloaded: number };
 export type OutcomeRow = { outcome: string; count: number };
-export type PlatformRow = { platform: string; fetches: number; ok: number; downloads: number };
+export type PlatformRow = { platform: string; fetches: number; downloads: number; worked_visitors: number; failed_visitors: number };
 export type QualityRow = { quality: string; count: number };
 export type CountryRow = { country: string; visitors: number };
 export type PageRow = { platform: string; locale: string; views: number };
 export type HourRow = { hour: number; fetches: number };
 export type SourceRow = { source: string; visits: number };
-export type Live = { active_now: number; fetches_last_hour: number; upstream_last_hour: number };
+export type Live = { active_now: number; fetches_last_hour: number; upstream_visitors_last_hour: number };
 
 export type Report = {
   range: RangeKey;

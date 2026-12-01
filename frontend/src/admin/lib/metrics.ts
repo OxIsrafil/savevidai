@@ -7,7 +7,8 @@ export function ratio(num: number, den: number): number | null {
   return den > 0 ? num / den : null;
 }
 
-export const successRate = (t: Totals) => ratio(t.ok_fetches, t.fetches);
+/** Of the visitors whose links got an answer, the share whose links all worked (each visitor once a day). */
+export const successRate = (t: Totals) => ratio(t.worked_visitors, t.worked_visitors + t.failed_visitors);
 export const conversion = (t: Totals) => ratio(t.downloaded_visitors, t.visitors);
 export const downloadsPerVisitor = (t: Totals) => ratio(t.downloads, t.visitors);
 export const visitorsADay = (t: Totals) => ratio(t.complete_day_visitors, t.complete_days);
