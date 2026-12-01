@@ -20,7 +20,8 @@ browser then stays unlocked (`frontend/src/lib/followGate.ts`, localStorage `sva
 plus page memory, never sent anywhere). The tap is NOT a verified follow, on purpose:
 checking a real follow needs every visitor to sign in with X, and X has been cutting
 follows access from self-serve API plans. Do not build verification without the owner.
-Photo and sound saves skip the popup.
+Photo and sound saves open the same popup only until that tap, then save straight away
+(`PhotoGrid.tsx`), so a slideshow is not one popup per photo.
 
 ## Architecture (the resolve-based model - protect it)
 
