@@ -54,6 +54,7 @@ export function PreviewCard({
             id={data.id}
             platform={platform}
             strings={strings.photos}
+            popupStrings={strings.followPopup}
           />
         )}
         {media.map((item) => (

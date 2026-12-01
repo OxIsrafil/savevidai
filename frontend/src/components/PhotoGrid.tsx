@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
 import { motion } from "motion/react";
 import { sendEvent } from "../lib/analytics";
 import type { MediaItem } from "../lib/api";
 import { buildMediaFilename, downloadVariant } from "../lib/download";
+import { hasTappedFollow } from "../lib/followGate";
 import { cascade } from "../lib/motion";
 import { enShared } from "../locales/en";
-import type { PhotoStrings } from "../locales/types";
+import type { FollowPopupStrings, PhotoStrings } from "../locales/types";
+import { FollowPopup } from "./FollowPopup";
 
 type TileState = "idle" | "saving" | "saved" | "failed";
 
@@ -19,6 +21,7 @@ export function PhotoGrid({
   id,
   platform,
   strings = enShared.photos,
+  popupStrings = enShared.followPopup,
 }: {
   photos: MediaItem[];
   audio: MediaItem | null;
@@ -26,10 +29,42 @@ export function PhotoGrid({
   id: string;
   platform: "twitter" | "tiktok" | "reddit" | "instagram" | "facebook";
   strings?: PhotoStrings;
+  popupStrings?: FollowPopupStrings;
 }) {
   const [states, setStates] = useState<TileState[]>(() => photos.map(() => "idle"));
   const [savingAll, setSavingAll] = useState(false);
   const [soundState, setSoundState] = useState<TileState>("idle");
+  // The save waiting on a Follow tap, and the button to hand focus back to.
+  const [pending, setPending] = useState<(() => void) | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const locked = !hasTappedFollow();
+
+  // Photo and sound saves need the Follow tap too (owner decision, 2026-12-02).
+  // Until this browser has tapped Follow, a save opens the follow popup and runs
+  // from its Download button. After that, saves start at once with no popup, so
+  // a slideshow does not become one popup per photo.
+  function gate(save: () => void) {
+    return (e: MouseEvent<HTMLButtonElement>) => {
+      if (hasTappedFollow()) {
+        save();
+        return;
+      }
+      openerRef.current = e.currentTarget;
+      setPending(() => save);
+    };
+  }
+
+  // Every way out of the popup hands focus back to the button that opened it.
+  function closePopup() {
+    setPending(null);
+    openerRef.current?.focus();
+  }
+
+  function downloadFromPopup() {
+    const save = pending;
+    closePopup();
+    save?.();
+  }
 
   function setTile(i: number, next: TileState) {
     setStates((prev) => prev.map((s, idx) => (idx === i ? next : s)));
@@ -95,7 +130,8 @@ export function PhotoGrid({
       <motion.div {...cascade(2)} className="flex flex-wrap gap-2.5">
         <button
           type="button"
-          onClick={onSaveAll}
+          onClick={gate(() => void onSaveAll())}
+          aria-haspopup={locked ? "dialog" : undefined}
           aria-busy={savingAll}
           className="quality-btn quality-btn-primary font-semibold"
         >
@@ -104,7 +140,8 @@ export function PhotoGrid({
         {audio && (
           <button
             type="button"
-            onClick={onSound}
+            onClick={gate(() => void onSound())}
+            aria-haspopup={locked ? "dialog" : undefined}
             aria-busy={soundState === "saving"}
             data-state={soundState}
             className="quality-btn font-semibold"
@@ -125,7 +162,8 @@ export function PhotoGrid({
             <button
               key={photo.index}
               type="button"
-              onClick={() => onPhotoClick(i)}
+              onClick={gate(() => void onPhotoClick(i))}
+              aria-haspopup={locked ? "dialog" : undefined}
               data-state={states[i]}
               aria-label={strings.savePhotoN.replace("{n}", String(photo.index))}
               className="photo-tile group"
@@ -148,6 +186,9 @@ export function PhotoGrid({
           );
         })}
       </motion.div>
+      {pending && (
+        <FollowPopup strings={popupStrings} onDownload={downloadFromPopup} onClose={closePopup} />
+      )}
     </section>
   );
 }

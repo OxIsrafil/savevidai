@@ -1,9 +1,19 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MediaItem } from "../lib/api";
 import { proxyUrl } from "../lib/download";
+import { forgetFollowTap, rememberFollowTap } from "../lib/followGate";
+import { enShared } from "../locales/en";
+import { tapFollow } from "../test/tapFollow";
 import { PhotoGrid } from "./PhotoGrid";
+
+// Most tests here cover the saves themselves, so they start in a browser that
+// has already tapped Follow. The lock tests at the end start locked.
+beforeEach(() => {
+  forgetFollowTap();
+  rememberFollowTap();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -254,4 +264,115 @@ test("Sound fires one sound beacon and saves the track as sound.m4a", async () =
 
   expect(downloads(fetchMock)).toEqual(["https://sf16.tiktokcdn.com/track.mp3"]);
   expect(saved).toEqual(["ada_222_sound.m4a"]);
+});
+
+// The lock: until this browser taps Follow, every photo and sound save waits
+// behind the follow popup, exactly like a video save.
+test.each([
+  ["a photo", /save photo 2/i],
+  ["Save all", /save all/i],
+  ["Sound", /^sound$/i],
+])("in a browser that has not tapped Follow, %s opens the locked popup and saves nothing", async (_what, name) => {
+  forgetFollowTap();
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PhotoGrid photos={PHOTOS} audio={AUDIO} handle="ada" id="222" platform="tiktok" />);
+  const opener = screen.getByRole("button", { name });
+  expect(opener).toHaveAttribute("aria-haspopup", "dialog");
+  await userEvent.click(opener);
+  const dialog = screen.getByRole("dialog", { name: "Follow me on X" });
+  expect(within(dialog).getByRole("button", { name: "Download" })).toBeDisabled();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  {
+    what: "photo",
+    name: /save photo 1/i,
+    quality: "photo",
+    url: "https://p16-sign.tiktokcdn.com/photo1.jpeg",
+    file: "ada_222_photo_1.jpg",
+  },
+  {
+    what: "Save all",
+    name: /save all/i,
+    quality: "album",
+    url: "https://p16-sign.tiktokcdn.com/photo1.jpeg",
+    file: "ada_222_photo_1.jpg",
+  },
+  {
+    what: "Sound",
+    name: /^sound$/i,
+    quality: "sound",
+    url: "https://sf16.tiktokcdn.com/track.mp3",
+    file: "ada_222_sound.m4a",
+  },
+])("Follow then Download runs the $what save that opened the popup, once", async (c) => {
+  forgetFollowTap();
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  const saved = captureSavedNames();
+  render(<PhotoGrid photos={[photo(1)]} audio={AUDIO} handle="ada" id="222" platform="tiktok" />);
+  const opener = screen.getByRole("button", { name: c.name });
+  await userEvent.click(opener);
+  const dialog = screen.getByRole("dialog");
+  tapFollow(within(dialog).getByRole("link"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(opener).toHaveFocus();
+  await waitFor(() => expect(saved).toEqual([c.file]));
+  expect(downloads(fetchMock)).toEqual([c.url]);
+  const beacons = fetchMock.mock.calls.filter(([u]) => String(u) === "/api/event");
+  expect(beacons.map(([, init]) => JSON.parse(String(init?.body)).quality)).toEqual([c.quality]);
+});
+
+test.each([
+  ["Escape", async () => userEvent.keyboard("{Escape}")],
+  ["the close button", async () => userEvent.click(screen.getByRole("button", { name: "Close" }))],
+])("%s closes the popup, saves nothing and hands focus back", async (_how, close) => {
+  forgetFollowTap();
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<PhotoGrid photos={PHOTOS} audio={AUDIO} handle="ada" id="222" platform="tiktok" />);
+  const saveAll = screen.getByRole("button", { name: /save all/i });
+  await userEvent.click(saveAll);
+  await close();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(saveAll).toHaveFocus();
+});
+
+test("after the Follow tap, later photo saves start at once with no popup", async () => {
+  forgetFollowTap();
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  captureSavedNames();
+  render(<PhotoGrid photos={PHOTOS} audio={AUDIO} handle="ada" id="222" platform="tiktok" />);
+  await userEvent.click(screen.getByRole("button", { name: /save photo 1/i }));
+  const dialog = screen.getByRole("dialog");
+  tapFollow(within(dialog).getByRole("link"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  const tile = screen.getByRole("button", { name: /save photo 3/i });
+  expect(tile).not.toHaveAttribute("aria-haspopup");
+  await userEvent.click(tile);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await waitFor(() => expect(downloads(fetchMock)).toHaveLength(2));
+});
+
+test("the popup takes the strings it is given", async () => {
+  forgetFollowTap();
+  vi.stubGlobal("fetch", stubCdnAndBeacon());
+  const popupStrings = { ...enShared.followPopup, title: "Custom title" };
+  render(
+    <PhotoGrid
+      photos={PHOTOS}
+      audio={AUDIO}
+      handle="ada"
+      id="222"
+      platform="tiktok"
+      popupStrings={popupStrings}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: /save all/i }));
+  expect(screen.getByRole("dialog", { name: "Custom title" })).toBeInTheDocument();
 });

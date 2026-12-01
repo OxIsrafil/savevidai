@@ -8,7 +8,8 @@ import { enShared } from "../locales/en";
 import type { FollowPopupStrings } from "../locales/types";
 
 /**
- * The popup a video save button opens before its download starts. Download is
+ * The popup a save button opens before its download starts: every video save,
+ * and photo and sound saves until the Follow tap (see PhotoGrid). Download is
  * locked until this browser taps Follow, and one tap unlocks it for good
  * (lib/followGate remembers it). Nothing can check that the visitor really
  * followed: that would need them to sign in with X, so the tap is the unlock

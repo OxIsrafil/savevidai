@@ -79,7 +79,8 @@ export type PhotoStrings = {
 };
 
 /**
- * 2.16 follow popup, which a video save button opens before its download.
+ * 2.16 follow popup, which a save button opens before its download (video saves
+ * every time, photo and sound saves until the Follow tap).
  * `follow` interpolates `{handle}` (the handle itself lives in lib/social.ts),
  * `line` carries no handle, and `newTab` is the Follow link's visually hidden
  * new-tab note. `locked` shows under the buttons, and describes Download, until

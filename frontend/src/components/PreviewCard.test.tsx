@@ -1,10 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MediaItem, ResolveResponse } from "../lib/api";
 import { forgetFollowTap } from "../lib/followGate";
 import { esShared } from "../locales/es";
 import { hiShared } from "../locales/hi";
+import { tapFollow } from "../test/tapFollow";
 import { PreviewCard } from "./PreviewCard";
 
 // Every test starts in a browser that has never tapped Follow.
@@ -76,9 +77,9 @@ test("thumbnail-bearing video keeps the img preview, no video element", () => {
   expect(container.querySelector('img[src="https://pbs.twimg.com/t1.jpg"]')).not.toBeNull();
 });
 
-// The follow popup lives in QualityButton (its own tests cover the flow). These
-// pin the card's side: every video and GIF save button goes through it, in the
-// page's language, and the photo and sound buttons do not.
+// The follow popup lives in QualityButton and PhotoGrid (their own tests cover
+// the flows). These pin the card's side: every save button goes through it, in
+// the page's language, while the browser has not tapped Follow.
 test.each([
   {
     locale: "es",
@@ -112,7 +113,26 @@ test("GIF save buttons open the popup too", async () => {
   expect(screen.getByRole("dialog", { name: "Follow me on X" })).toBeInTheDocument();
 });
 
-test("photo and sound buttons stay direct: no popup, the save starts at once", async () => {
+const slideMedia = (index: number, kind: "image" | "audio", url: string): MediaItem => ({
+  index,
+  kind,
+  thumbnail: null,
+  duration_seconds: null,
+  variants: [{ label: kind, width: null, height: null, url, size_bytes: 3 }],
+});
+const SLIDESHOW: ResolveResponse = {
+  id: "7300000000000000001",
+  author: "Slides",
+  handle: "slides",
+  avatar_url: null,
+  text: "",
+  items: [
+    slideMedia(1, "image", "https://p16-sign.tiktokcdn.com/p1.jpeg"),
+    slideMedia(99, "audio", "https://sf16.tiktokcdn.com/track.mp3"),
+  ],
+};
+
+test("photo and sound buttons wait behind the same popup until Follow is tapped, then save at once", async () => {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
     if (String(input).startsWith("https://")) {
       const stream = new ReadableStream({
@@ -126,32 +146,26 @@ test("photo and sound buttons stay direct: no popup, the save starts at once", a
     return new Response(null, { status: 204 });
   });
   vi.stubGlobal("fetch", fetchMock);
-  const media = (index: number, kind: "image" | "audio", url: string): MediaItem => ({
-    index,
-    kind,
-    thumbnail: null,
-    duration_seconds: null,
-    variants: [{ label: kind, width: null, height: null, url, size_bytes: 3 }],
-  });
-  const slideshow: ResolveResponse = {
-    id: "7300000000000000001",
-    author: "Slides",
-    handle: "slides",
-    avatar_url: null,
-    text: "",
-    items: [
-      media(1, "image", "https://p16-sign.tiktokcdn.com/p1.jpeg"),
-      media(99, "audio", "https://sf16.tiktokcdn.com/track.mp3"),
-    ],
-  };
-  render(<PreviewCard data={slideshow} platform="tiktok" />);
+  render(<PreviewCard data={SLIDESHOW} platform="tiktok" />);
   const downloads = () => fetchMock.mock.calls.filter(([url]) => String(url) !== "/api/event");
 
   await userEvent.click(screen.getByRole("button", { name: "Save photo 1" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(downloads()).toHaveLength(1);
+  const dialog = screen.getByRole("dialog", { name: "Follow me on X" });
+  expect(within(dialog).getByRole("button", { name: "Download" })).toBeDisabled();
+  expect(downloads()).toHaveLength(0);
+  tapFollow(within(dialog).getByRole("link"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  await waitFor(() => expect(downloads()).toHaveLength(1));
 
   await userEvent.click(screen.getByRole("button", { name: "Sound" }));
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(downloads()).toHaveLength(2);
+  await waitFor(() => expect(downloads()).toHaveLength(2));
+});
+
+test("a photo save opens the popup in the page's language", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+  render(<PreviewCard data={SLIDESHOW} platform="tiktok" strings={esShared} />);
+  await userEvent.click(screen.getByRole("button", { name: "Guardar foto 1" }));
+  const dialog = screen.getByRole("dialog", { name: "Sígueme en X" });
+  expect(within(dialog).getByRole("button", { name: "Descargar" })).toBeDisabled();
 });
