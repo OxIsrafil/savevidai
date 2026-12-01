@@ -58,12 +58,12 @@ export function quietHours(hours: HourRow[]): number {
   return hours.filter((h) => h.fetches === 0).length;
 }
 
-/** Resolver health colour: green at 90% and up, yellow at 70% and up, red below, none without lookups.
- *  Judged on the whole percent the Site page shows (the same rounding as formatPercent), so 0.8996,
- *  shown as 90%, is green. */
-export function successTone(fetches: number, ok: number): "green" | "yellow" | "red" | "none" {
-  if (fetches === 0) return "none";
-  const pct = Math.round((ok / fetches) * 100);
+/** Resolver health colour for `worked` of the `total` visitors who got a result: green at 90% and up,
+ *  yellow at 70% and up, red below, none when nobody got a result. Judged on the whole percent the
+ *  Site page shows (the same rounding as formatPercent), so 0.8996, shown as 90%, is green. */
+export function successTone(total: number, worked: number): "green" | "yellow" | "red" | "none" {
+  if (total === 0) return "none";
+  const pct = Math.round((worked / total) * 100);
   if (pct >= 90) return "green";
   if (pct >= 70) return "yellow";
   return "red";

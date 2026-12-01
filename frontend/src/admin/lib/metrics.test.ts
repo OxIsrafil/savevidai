@@ -86,7 +86,7 @@ test("quietHours counts empty hours", () => {
   expect(quietHours(EMPTY_REPORT.hours)).toBe(24);
 });
 
-test("successTone: green from 90%, yellow from 70%, red below, none without lookups", () => {
+test("successTone: green from 90%, yellow from 70%, red below, none without a result", () => {
   expect(successTone(0, 0)).toBe("none");
   expect(successTone(100, 90)).toBe("green");
   expect(successTone(100, 89)).toBe("yellow");
