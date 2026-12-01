@@ -3,7 +3,7 @@ import { cn } from "./styles";
 
 /**
  * "+12%" in green or "-8%" in red, rounded to a whole percent. A rounded 0% is plain muted
- * text; null renders nothing. `invert` treats up as bad (failed fetches, resolver errors).
+ * text; null renders nothing. `invert` treats up as bad (failed visitors, resolver errors).
  */
 export function Delta({ value, compare, invert = false }: { value: number | null; compare?: string; invert?: boolean }) {
   if (value == null) return null;

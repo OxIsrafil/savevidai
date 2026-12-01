@@ -68,6 +68,10 @@ Recharts and lucide-react loaded by the admin entry only.
 - Visit events carry `locale` (en/es/hi) from the shell's `lang`, for the Pages panel.
 - Site page: one-click maintenance toggle (in-memory flag; instant, fail-safe, no redeploy;
   `MAINTENANCE_MODE` env var is a hard override) and resolver health for the last 24 hours.
+- Success and failure numbers on both pages count visitor-days (each visitor once a day, however
+  many links), so one heavy visitor can't drag a platform down; activity numbers (page views,
+  fetches, downloads, the hours chart, fetches in the last hour) count events; spec
+  `docs/superpowers/specs/2026-12-02-health-counts-visitors-design.md`.
 - Analytics stay privacy-first and aggregate-only: daily-rotating HMAC visitor hash (IP
   discarded, never stored), country code, locale, fetch/download/visit counts. NO referrer URLs,
   NO cross-day IDs; any new event field MUST stay aggregate and non-identifying.

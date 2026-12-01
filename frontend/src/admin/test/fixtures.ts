@@ -406,10 +406,10 @@ export const REPORTS: Record<RangeKey, Report> = {
 /** Rolling 24 hours. Covers every colour band plus a platform with no lookups. */
 export const RESOLVERS: Resolvers = {
   platforms: [
-    { platform: "twitter", fetches: 574, ok: 531, top_failure: { outcome: "not_found", count: 31 }, last_failure_min_ago: 12 },
-    { platform: "tiktok", fetches: 208, ok: 186, top_failure: { outcome: "not_found", count: 14 }, last_failure_min_ago: 27 },
-    { platform: "reddit", fetches: 46, ok: 41, top_failure: { outcome: "no_video", count: 3 }, last_failure_min_ago: 190 },
-    { platform: "instagram", fetches: 101, ok: 68, top_failure: { outcome: "private_or_restricted", count: 21 }, last_failure_min_ago: 0 },
-    { platform: "facebook", fetches: 0, ok: 0, top_failure: null, last_failure_min_ago: null },
+    { platform: "twitter", fetches: 574, worked_visitors: 61, failed_visitors: 4, top_failure: { outcome: "not_found", visitors: 3 }, last_failure_min_ago: 12 },
+    { platform: "tiktok", fetches: 208, worked_visitors: 25, failed_visitors: 3, top_failure: { outcome: "not_found", visitors: 2 }, last_failure_min_ago: 27 },
+    { platform: "reddit", fetches: 46, worked_visitors: 9, failed_visitors: 1, top_failure: { outcome: "no_video", visitors: 1 }, last_failure_min_ago: 190 },
+    { platform: "instagram", fetches: 101, worked_visitors: 6, failed_visitors: 3, top_failure: { outcome: "private_or_restricted", visitors: 2 }, last_failure_min_ago: 0 },
+    { platform: "facebook", fetches: 0, worked_visitors: 0, failed_visitors: 0, top_failure: null, last_failure_min_ago: null },
   ],
 };

@@ -130,6 +130,6 @@ test("REPORTS covers every range and RESOLVERS has the five fixed rows in order"
   expect(REPORTS.today.range).toBe("today");
   expect(REPORTS["30d"].range).toBe("30d");
   expect(RESOLVERS.platforms.map((p) => p.platform)).toEqual(["twitter", "tiktok", "reddit", "instagram", "facebook"]);
-  expect(RESOLVERS.platforms[4]).toEqual({ platform: "facebook", fetches: 0, ok: 0, top_failure: null, last_failure_min_ago: null });
-  expect(RESOLVERS.platforms.every((p) => p.ok <= p.fetches)).toBe(true);
+  expect(RESOLVERS.platforms[4]).toEqual({ platform: "facebook", fetches: 0, worked_visitors: 0, failed_visitors: 0, top_failure: null, last_failure_min_ago: null });
+  expect(RESOLVERS.platforms.every((p) => p.worked_visitors + p.failed_visitors <= p.fetches)).toBe(true);
 });

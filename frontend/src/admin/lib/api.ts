@@ -67,8 +67,9 @@ export type Report = {
 export type ResolverRow = {
   platform: string;
   fetches: number;
-  ok: number;
-  top_failure: { outcome: string; count: number } | null;
+  worked_visitors: number;
+  failed_visitors: number;
+  top_failure: { outcome: string; visitors: number } | null;
   last_failure_min_ago: number | null;
 };
 export type Resolvers = { platforms: ResolverRow[] };
