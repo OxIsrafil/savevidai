@@ -8,6 +8,12 @@ report testable with a fixed clock and lets `idx_events_ts` serve every range.
 
 Local-time grouping (days, hours) uses `datetime(ts, '<+/-N minutes>')` with
 the validated integer offset inlined, as the old stats module did.
+
+The report's success and failure numbers count people, not lookups: each
+visitor-day (local day plus the daily visitor hash, the funnel's unit) counts
+once, so one visitor retrying dead links cannot make a platform look broken.
+Activity numbers (page views, fetches, downloads, hours, fetches in the last
+hour) stay event counts.
 """
 import re
 from dataclasses import dataclass
@@ -18,6 +24,21 @@ from .store import Store
 RANGES = {"today": 1, "7d": 7, "30d": 30, "90d": 90}
 DEFAULT_RANGE = "7d"
 PLATFORMS = ("twitter", "tiktok", "reddit", "instagram", "facebook")
+# A visitor-day that hit several failures lands on the first of them in this
+# order: our side first, then the post, then the link. An outcome not listed
+# here ranks after all of these, by name.
+FAILURE_ORDER: tuple[str, ...] = (
+    "upstream_error",
+    "not_found",
+    "private_or_restricted",
+    "no_video",
+    "unsupported_post",
+    "not_configured",
+    "invalid_url",
+)
+# A failure is a fetch whose outcome is set and is not ok. A fetch with no
+# outcome is neither a success nor a failure.
+_FAILURE = "type='fetch' AND outcome IS NOT NULL AND outcome != 'ok'"
 _TS_FORMAT = "%Y-%m-%d %H:%M:%S"
 _MAX_TZ = 840  # +/- 14 hours
 
@@ -166,11 +187,6 @@ _COUNTS_SQL = (
     "SELECT "
     "COALESCE(SUM(CASE WHEN type='visit' THEN 1 ELSE 0 END), 0) AS page_views, "
     "COALESCE(SUM(CASE WHEN type='fetch' THEN 1 ELSE 0 END), 0) AS fetches, "
-    "COALESCE(SUM(CASE WHEN type='fetch' AND outcome='ok' THEN 1 ELSE 0 END), 0) AS ok_fetches, "
-    "COALESCE(SUM(CASE WHEN type='fetch' AND outcome IS NOT NULL AND outcome != 'ok' "
-    "THEN 1 ELSE 0 END), 0) AS failed_fetches, "
-    "COALESCE(SUM(CASE WHEN type='fetch' AND outcome='upstream_error' THEN 1 ELSE 0 END), 0) "
-    "AS upstream_errors, "
     "COALESCE(SUM(CASE WHEN type='download' THEN 1 ELSE 0 END), 0) AS downloads "
     "FROM events WHERE ts >= ? AND ts < ?"
 )
@@ -190,17 +206,27 @@ def _visitor_days(store: Store, tz: int, start_utc: str, end_utc: str) -> dict:
     """Visitor-day summary of a UTC text range: one row per distinct (local day,
     visitor) with what that person did that day, then nested counts. `visitors`
     is the sum over local days of COUNT(DISTINCT visitor); `downloaded` needs an
-    ok fetch AND a download on the same visitor-day."""
+    ok fetch AND a download on the same visitor-day.
+
+    `worked` counts visitor-days with an ok fetch and no failure, so every fetch
+    that got an outcome was ok; `failed` those with at least one failure, ok
+    fetches or not; `upstream` those with at least one upstream_error. A
+    visitor-day whose fetches all lack an outcome is neither worked nor failed."""
     local = _local(tz)
     rows = store.query(
         "SELECT COUNT(*) AS visitors, "
         "COALESCE(SUM(f), 0) AS fetched, "
         "COALESCE(SUM(o), 0) AS got_result, "
-        "COALESCE(SUM(CASE WHEN o = 1 AND d = 1 THEN 1 ELSE 0 END), 0) AS downloaded "
+        "COALESCE(SUM(CASE WHEN o = 1 AND d = 1 THEN 1 ELSE 0 END), 0) AS downloaded, "
+        "COALESCE(SUM(CASE WHEN o = 1 AND x = 0 THEN 1 ELSE 0 END), 0) AS worked, "
+        "COALESCE(SUM(x), 0) AS failed, "
+        "COALESCE(SUM(u), 0) AS upstream "
         f"FROM (SELECT date({local}) AS day, visitor, "
         "MAX(CASE WHEN type='fetch' THEN 1 ELSE 0 END) AS f, "
         "MAX(CASE WHEN type='fetch' AND outcome='ok' THEN 1 ELSE 0 END) AS o, "
-        "MAX(CASE WHEN type='download' THEN 1 ELSE 0 END) AS d "
+        "MAX(CASE WHEN type='download' THEN 1 ELSE 0 END) AS d, "
+        f"MAX(CASE WHEN {_FAILURE} THEN 1 ELSE 0 END) AS x, "
+        "MAX(CASE WHEN type='fetch' AND outcome='upstream_error' THEN 1 ELSE 0 END) AS u "
         "FROM events WHERE ts >= ? AND ts < ? GROUP BY day, visitor)",
         [start_utc, end_utc],
     )
@@ -211,7 +237,11 @@ def totals(store: Store, window: Window, n: int, days: dict | None = None) -> di
     """The totals block (spec B3) for one window. `n` is the range length in
     days: complete days are the N-1 before the partial last day (0 for today).
     `days` is this window's `_visitor_days` row when the caller already has it
-    (compute_report shares the current window's row with the funnel)."""
+    (compute_report shares the current window's row with the funnel).
+
+    `worked_visitors`, `failed_visitors` and `upstream_visitors` are
+    visitor-days from that row; `page_views`, `fetches` and `downloads` are
+    event counts."""
     counts = store.query(_COUNTS_SQL, [window.start_utc, window.end_utc])[0]
     if days is None:
         days = _visitor_days(store, window.tz, window.start_utc, window.end_utc)
@@ -226,9 +256,9 @@ def totals(store: Store, window: Window, n: int, days: dict | None = None) -> di
         "visitors": days["visitors"],
         "page_views": counts["page_views"],
         "fetches": counts["fetches"],
-        "ok_fetches": counts["ok_fetches"],
-        "failed_fetches": counts["failed_fetches"],
-        "upstream_errors": counts["upstream_errors"],
+        "worked_visitors": days["worked"],
+        "failed_visitors": days["failed"],
+        "upstream_visitors": days["upstream"],
         "downloads": counts["downloads"],
         "downloaded_visitors": days["downloaded"],
         "new_visitors": kinds["new_visitors"],
@@ -244,13 +274,12 @@ _SERIES_VALUES = (
     "COUNT(DISTINCT visitor) AS visitors, "
     "COALESCE(SUM(CASE WHEN type='fetch' THEN 1 ELSE 0 END), 0) AS fetches, "
     "COALESCE(SUM(CASE WHEN type='download' THEN 1 ELSE 0 END), 0) AS downloads, "
-    "COALESCE(SUM(CASE WHEN type='fetch' AND outcome IS NOT NULL AND outcome != 'ok' "
-    "THEN 1 ELSE 0 END), 0) AS failed_fetches"
+    f"COUNT(DISTINCT CASE WHEN {_FAILURE} THEN visitor END) AS failed_visitors"
 )
 
 
 def _zero_point() -> dict:
-    return {"visitors": 0, "fetches": 0, "downloads": 0, "failed_fetches": 0}
+    return {"visitors": 0, "fetches": 0, "downloads": 0, "failed_visitors": 0}
 
 
 def _point(row: dict) -> dict:
@@ -258,7 +287,7 @@ def _point(row: dict) -> dict:
         "visitors": row["visitors"],
         "fetches": row["fetches"],
         "downloads": row["downloads"],
-        "failed_fetches": row["failed_fetches"],
+        "failed_visitors": row["failed_visitors"],
     }
 
 
@@ -287,7 +316,12 @@ def series(store: Store, current: Window, previous: Window, n: int, bucket: str,
     """One row per bucket (spec B2 buckets). Hourly for today: integer keys
     0..23, null values after the current local hour in both series. Daily
     otherwise: N local dates oldest first, zero-filled; bucket i of the previous
-    series is local day M0 - (2N-1) + i."""
+    series is local day M0 - (2N-1) + i.
+
+    `visitors` and `failed_visitors` count distinct visitors in the bucket (with
+    a failure, for the latter), so daily buckets add up to the visitor-day
+    totals while an hourly bucket counts a visitor in every hour they were
+    seen. `fetches` and `downloads` are event counts."""
     if bucket == "hour":
         cur = _hourly_points(store, current)
         prev = _hourly_points(store, previous) if with_previous else {}
@@ -334,29 +368,73 @@ def funnel(days: dict) -> dict:
     }
 
 
+def _failure_rank(outcome: str) -> tuple[int, str]:
+    """Sort key among one visitor-day's failures: FAILURE_ORDER first, then any
+    unlisted outcome by name."""
+    if outcome in FAILURE_ORDER:
+        return FAILURE_ORDER.index(outcome), outcome
+    return len(FAILURE_ORDER), outcome
+
+
 def outcomes(store: Store, window: Window) -> list[dict]:
+    """Visitor-days by outcome, ordered by count desc, then outcome. Every
+    visitor-day with a result lands in exactly one row: `ok` if every fetch
+    that got an outcome was ok, else whichever of its failures comes first in
+    FAILURE_ORDER. So the ok row equals totals.worked_visitors, the other rows
+    add up to totals.failed_visitors and the upstream_error row equals
+    totals.upstream_visitors."""
+    local = _local(window.tz)
     rows = store.query(
-        "SELECT outcome, COUNT(*) AS count FROM events "
-        "WHERE ts >= ? AND ts < ? AND type='fetch' AND outcome IS NOT NULL "
-        "GROUP BY outcome ORDER BY count DESC, outcome ASC",
+        f"SELECT DISTINCT date({local}) AS day, visitor, outcome FROM events "
+        "WHERE ts >= ? AND ts < ? AND type='fetch' AND outcome IS NOT NULL",
         [window.start_utc, window.end_utc],
     )
-    return [{"outcome": r["outcome"], "count": r["count"]} for r in rows]
+    seen: dict[tuple[str, str], set[str]] = {}
+    for r in rows:
+        seen.setdefault((r["day"], r["visitor"]), set()).add(r["outcome"])
+    counts: dict[str, int] = {}
+    for got in seen.values():
+        failures = got - {"ok"}
+        label = min(failures, key=_failure_rank) if failures else "ok"
+        counts[label] = counts.get(label, 0) + 1
+    return [{"outcome": o, "count": c}
+            for o, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
 
 
 def platforms(store: Store, window: Window) -> list[dict]:
+    """Per platform, ordered by fetches desc, then platform. `fetches` and
+    `downloads` are event counts; `worked_visitors` and `failed_visitors` are
+    that platform's visitor-days by the totals' rule, so one visitor can work
+    on one platform and fail on another the same day. A platform with only
+    downloads in the window has 0 and 0."""
     rows = store.query(
         "SELECT platform, "
         "COALESCE(SUM(CASE WHEN type='fetch' THEN 1 ELSE 0 END), 0) AS fetches, "
-        "COALESCE(SUM(CASE WHEN type='fetch' AND outcome='ok' THEN 1 ELSE 0 END), 0) AS ok, "
         "COALESCE(SUM(CASE WHEN type='download' THEN 1 ELSE 0 END), 0) AS downloads "
         "FROM events WHERE ts >= ? AND ts < ? AND platform IS NOT NULL "
         "AND type IN ('fetch', 'download') "
         "GROUP BY platform ORDER BY fetches DESC, platform ASC",
         [window.start_utc, window.end_utc],
     )
-    return [{"platform": r["platform"], "fetches": r["fetches"], "ok": r["ok"],
-             "downloads": r["downloads"]} for r in rows]
+    local = _local(window.tz)
+    days_by_platform = {r["platform"]: r for r in store.query(
+        "SELECT platform, "
+        "COALESCE(SUM(CASE WHEN o = 1 AND x = 0 THEN 1 ELSE 0 END), 0) AS worked, "
+        "COALESCE(SUM(x), 0) AS failed "
+        f"FROM (SELECT platform, date({local}) AS day, visitor, "
+        "MAX(CASE WHEN outcome='ok' THEN 1 ELSE 0 END) AS o, "
+        f"MAX(CASE WHEN {_FAILURE} THEN 1 ELSE 0 END) AS x "
+        "FROM events WHERE ts >= ? AND ts < ? AND type='fetch' AND platform IS NOT NULL "
+        "GROUP BY platform, day, visitor) GROUP BY platform",
+        [window.start_utc, window.end_utc],
+    )}
+    out = []
+    for r in rows:
+        days = days_by_platform.get(r["platform"], {"worked": 0, "failed": 0})
+        out.append({"platform": r["platform"], "fetches": r["fetches"],
+                    "downloads": r["downloads"], "worked_visitors": days["worked"],
+                    "failed_visitors": days["failed"]})
+    return out
 
 
 def qualities(store: Store, window: Window) -> list[dict]:
@@ -452,10 +530,11 @@ def peak(store: Store, window: Window) -> dict | None:
 
 
 def live(store: Store, now: datetime) -> dict:
-    """Independent of the range: people seen in the last 5 minutes and fetches
-    in the last 60. Lower bound only: the spec defines these as `ts >= now - X`,
-    and an upper bound at the second-floored `now` would hide events recorded
-    in the current second."""
+    """Independent of the range: people seen in the last 5 minutes, fetches in
+    the last 60, and the distinct visitors who hit an upstream_error in the
+    last 60. Lower bound only: the spec defines these as `ts >= now - X`, and
+    an upper bound at the second-floored `now` would hide events recorded in
+    the current second."""
     now_utc = now.astimezone(UTC).replace(tzinfo=None)
     five = _fmt(now_utc - timedelta(minutes=5))
     hour = _fmt(now_utc - timedelta(minutes=60))
@@ -464,14 +543,14 @@ def live(store: Store, now: datetime) -> dict:
     )[0]["n"]
     row = store.query(
         "SELECT COUNT(*) AS fetches, "
-        "COALESCE(SUM(CASE WHEN outcome='upstream_error' THEN 1 ELSE 0 END), 0) AS upstream "
+        "COUNT(DISTINCT CASE WHEN outcome='upstream_error' THEN visitor END) AS upstream "
         "FROM events WHERE ts >= ? AND type='fetch'",
         [hour],
     )[0]
     return {
         "active_now": active,
         "fetches_last_hour": row["fetches"],
-        "upstream_last_hour": row["upstream"],
+        "upstream_visitors_last_hour": row["upstream"],
     }
 
 

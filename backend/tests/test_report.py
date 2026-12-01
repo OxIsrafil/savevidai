@@ -27,9 +27,9 @@ COLS = ("ts", "type", "outcome", "country", "visitor", "platform", "source", "vi
 _INSERT = f"INSERT INTO events ({', '.join(COLS)}) VALUES ({', '.join('?' * len(COLS))})"
 
 TOTAL_KEYS = {
-    "visitors", "page_views", "fetches", "ok_fetches", "failed_fetches", "upstream_errors",
-    "downloads", "downloaded_visitors", "new_visitors", "returning_visitors", "complete_days",
-    "complete_day_visitors",
+    "visitors", "page_views", "fetches", "worked_visitors", "failed_visitors",
+    "upstream_visitors", "downloads", "downloaded_visitors", "new_visitors", "returning_visitors",
+    "complete_days", "complete_day_visitors",
 }
 
 
@@ -47,7 +47,7 @@ def seeded(rows) -> SqliteStore:
 
 
 def zeros() -> dict:
-    return {"visitors": 0, "fetches": 0, "downloads": 0, "failed_fetches": 0}
+    return {"visitors": 0, "fetches": 0, "downloads": 0, "failed_visitors": 0}
 
 
 # ---- helpers ported from tests/test_stats.py ---------------------------------
@@ -293,9 +293,11 @@ def test_totals_every_key_for_the_current_window():
         "visitors": 6,
         "page_views": 3,
         "fetches": 5,
-        "ok_fetches": 3,
-        "failed_fetches": 2,
-        "upstream_errors": 1,
+        # worked: (09-20 v1) (09-21 v1); failed: (09-20 v2) no_video and (09-22 v3)
+        # upstream_error, a failure its ok does not undo
+        "worked_visitors": 2,
+        "failed_visitors": 2,
+        "upstream_visitors": 1,
         "downloads": 3,
         # ok fetch AND download on the same visitor-day: (09-20 v1), (09-22 v3);
         # v5 downloaded without an ok fetch and does not count
@@ -316,9 +318,9 @@ def test_totals_for_the_previous_window_use_its_own_cuts():
         "visitors": 2,
         "page_views": 2,
         "fetches": 1,
-        "ok_fetches": 1,
-        "failed_fetches": 0,
-        "upstream_errors": 0,
+        "worked_visitors": 1,
+        "failed_visitors": 0,
+        "upstream_visitors": 0,
         "downloads": 0,
         "downloaded_visitors": 0,
         "new_visitors": 1,
@@ -408,19 +410,19 @@ def test_daily_series_keys_values_and_zero_fill():
     by_key = {r["key"]: r for r in rows}
     assert by_key["2026-09-17"]["cur"] == zeros()
     assert by_key["2026-09-20"]["cur"] == {"visitors": 2, "fetches": 2, "downloads": 1,
-                                           "failed_fetches": 1}
+                                           "failed_visitors": 1}
     assert by_key["2026-09-21"]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0,
-                                           "failed_fetches": 0}
+                                           "failed_visitors": 0}
     assert by_key["2026-09-22"]["cur"] == {"visitors": 1, "fetches": 2, "downloads": 1,
-                                           "failed_fetches": 1}
+                                           "failed_visitors": 1}
     assert by_key["2026-09-23"]["cur"] == {"visitors": 2, "fetches": 0, "downloads": 1,
-                                           "failed_fetches": 0}
+                                           "failed_visitors": 0}
     # previous series: vOld on 09-10, vP on 09-15, and the gap event on 09-16
     # sits after that day's 07:30 cut so the last previous bucket stays empty
     assert by_key["2026-09-17"]["prev"] == {"visitors": 1, "fetches": 0, "downloads": 0,
-                                            "failed_fetches": 0}
+                                            "failed_visitors": 0}
     assert by_key["2026-09-22"]["prev"] == {"visitors": 1, "fetches": 1, "downloads": 0,
-                                            "failed_fetches": 0}
+                                            "failed_visitors": 0}
     assert by_key["2026-09-23"]["prev"] == zeros()
     assert by_key["2026-09-18"]["prev"] == zeros()
 
@@ -441,9 +443,9 @@ def test_daily_series_buckets_by_local_day_at_tz_360():
     assert list(by_key) == ["2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20",
                             "2026-09-21", "2026-09-22", "2026-09-23"]
     assert by_key["2026-09-17"]["cur"] == {"visitors": 1, "fetches": 0, "downloads": 0,
-                                           "failed_fetches": 0}
+                                           "failed_visitors": 0}
     assert by_key["2026-09-23"]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0,
-                                           "failed_fetches": 0}
+                                           "failed_visitors": 0}
     assert all(r["prev"] is None for r in out["series"])
     assert out["totals"]["fetches"] == 1
 
@@ -468,11 +470,11 @@ def test_hourly_series_today_at_minus_300_with_nulls_after_the_current_hour():
     assert len(rows) == 24
     assert [r["key"] for r in rows] == list(range(24))
     assert [r["prev_key"] for r in rows] == list(range(24))
-    assert rows[0]["cur"] == {"visitors": 1, "fetches": 0, "downloads": 0, "failed_fetches": 0}
-    assert rows[0]["prev"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_fetches": 0}
-    assert rows[1]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_fetches": 0}
-    assert rows[1]["prev"] == {"visitors": 1, "fetches": 0, "downloads": 0, "failed_fetches": 0}
-    assert rows[2]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_fetches": 0}
+    assert rows[0]["cur"] == {"visitors": 1, "fetches": 0, "downloads": 0, "failed_visitors": 0}
+    assert rows[0]["prev"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_visitors": 0}
+    assert rows[1]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_visitors": 0}
+    assert rows[1]["prev"] == {"visitors": 1, "fetches": 0, "downloads": 0, "failed_visitors": 0}
+    assert rows[2]["cur"] == {"visitors": 1, "fetches": 1, "downloads": 0, "failed_visitors": 0}
     assert rows[2]["prev"] == zeros()
     for row in rows[3:]:
         assert row["cur"] is None and row["prev"] is None
@@ -510,17 +512,19 @@ def test_visitor_days_follow_the_local_day_not_the_utc_day():
 
 
 def test_a_fetch_with_no_outcome_is_not_a_failure():
-    # spec B3: failed_fetches excludes NULL outcomes. resolve.py always records
-    # an outcome today; this pins the rule for any future caller.
+    # A failure is a fetch whose outcome is set and is not ok. The NULL fetch is
+    # neither, so this visitor-day is failed by its no_video alone. resolve.py
+    # always records an outcome today; this pins the rule for any future caller.
     s = seeded([
         ("2026-09-20 10:00:00", "fetch", None, None, "v", "twitter"),
         ("2026-09-20 10:01:00", "fetch", "no_video", None, "v", "twitter"),
     ])
     out = compute_report(s, "7d", 0, NOW)
     assert out["totals"]["fetches"] == 2
-    assert out["totals"]["failed_fetches"] == 1
+    assert out["totals"]["failed_visitors"] == 1
+    assert out["totals"]["worked_visitors"] == 0
     assert out["series"][3]["key"] == "2026-09-20"
-    assert out["series"][3]["cur"]["failed_fetches"] == 1
+    assert out["series"][3]["cur"]["failed_visitors"] == 1
 
 
 # ---- Task 3: panels, live, resolvers ------------------------------------------
@@ -535,7 +539,7 @@ REPORT_KEYS = {
 def test_report_carries_every_key_of_spec_b4():
     out = compute_report(_seed_week(), "7d", 0, NOW)
     assert set(out) == REPORT_KEYS
-    assert set(out["live"]) == {"active_now", "fetches_last_hour", "upstream_last_hour"}
+    assert set(out["live"]) == {"active_now", "fetches_last_hour", "upstream_visitors_last_hour"}
     assert set(out["funnel"]) == {"visitors", "fetched", "got_result", "downloaded"}
 
 
@@ -556,8 +560,10 @@ def test_funnel_empty_window_is_all_zero():
 
 def test_outcomes_include_ok_ordered_by_count_then_name():
     out = compute_report(_seed_week(), "7d", 0, NOW)
+    # visitor-days: ok (09-20 v1) (09-21 v1); no_video (09-20 v2); (09-22 v3)
+    # hit upstream_error as well as an ok, so it lands on upstream_error
     assert out["outcomes"] == [
-        {"outcome": "ok", "count": 3},
+        {"outcome": "ok", "count": 2},
         {"outcome": "no_video", "count": 1},
         {"outcome": "upstream_error", "count": 1},
     ]
@@ -566,11 +572,16 @@ def test_outcomes_include_ok_ordered_by_count_then_name():
 def test_platforms_breakdown_and_ordering():
     out = compute_report(_seed_week(), "7d", 0, NOW)
     # reddit and twitter tie on fetches, so the name breaks the tie; instagram
-    # only has a visit in the window and does not appear
+    # only has a visit in the window and does not appear. reddit's one
+    # visitor-day with a result (09-22 v3) hit upstream_error, so it failed
+    # despite its ok; v5 only downloaded.
     assert out["platforms"] == [
-        {"platform": "reddit", "fetches": 2, "ok": 1, "downloads": 2},
-        {"platform": "twitter", "fetches": 2, "ok": 2, "downloads": 1},
-        {"platform": "tiktok", "fetches": 1, "ok": 0, "downloads": 0},
+        {"platform": "reddit", "fetches": 2, "downloads": 2, "worked_visitors": 0,
+         "failed_visitors": 1},
+        {"platform": "twitter", "fetches": 2, "downloads": 1, "worked_visitors": 2,
+         "failed_visitors": 0},
+        {"platform": "tiktok", "fetches": 1, "downloads": 0, "worked_visitors": 0,
+         "failed_visitors": 1},
     ]
 
 
@@ -779,7 +790,7 @@ def test_live_block_is_range_independent_and_uses_the_last_minutes():
         # stamped in this very second: still live
         (at(), "fetch", "ok", None, "e", "tiktok"),
     ])
-    expected = {"active_now": 2, "fetches_last_hour": 3, "upstream_last_hour": 1}
+    expected = {"active_now": 2, "fetches_last_hour": 3, "upstream_visitors_last_hour": 1}
     for range_key in RANGES:
         assert compute_report(s, range_key, 0, NOW)["live"] == expected
     assert compute_report(s, "7d", 360, NOW)["live"] == expected
@@ -787,7 +798,7 @@ def test_live_block_is_range_independent_and_uses_the_last_minutes():
 
 def test_live_block_zero_on_empty_store():
     assert compute_report(seeded([]), "today", 0, NOW)["live"] == {
-        "active_now": 0, "fetches_last_hour": 0, "upstream_last_hour": 0,
+        "active_now": 0, "fetches_last_hour": 0, "upstream_visitors_last_hour": 0,
     }
 
 
@@ -874,7 +885,7 @@ def test_live_upstream_counts_only_resolver_errors():
         (at(minutes=-10), "fetch", "no_video", None, "c", "tiktok"),
     ])
     assert compute_report(s, "today", 0, NOW)["live"] == {
-        "active_now": 0, "fetches_last_hour": 3, "upstream_last_hour": 1,
+        "active_now": 0, "fetches_last_hour": 3, "upstream_visitors_last_hour": 1,
     }
 
 
@@ -901,4 +912,172 @@ def test_a_fetch_with_no_outcome_is_no_outcome_row_and_no_resolver_failure():
     assert compute_resolvers(s, 0, NOW)["platforms"][0] == {
         "platform": "twitter", "fetches": 2, "ok": 1, "top_failure": None,
         "last_failure_min_ago": None,
+    }
+
+
+# ---- success and failure numbers count visitor-days ---------------------------
+
+def _assert_spec_invariants(out: dict) -> None:
+    """The four invariants the spec asks for, on a daily report: every visitor-day
+    with a result lands in exactly one outcome row, and the daily failed series
+    adds up to the total."""
+    rows = {r["outcome"]: r["count"] for r in out["outcomes"]}
+    totals = out["totals"]
+    assert rows.get("ok", 0) == totals["worked_visitors"]
+    assert sum(c for o, c in rows.items() if o != "ok") == totals["failed_visitors"]
+    assert rows.get("upstream_error", 0) == totals["upstream_visitors"]
+    assert sum(r["cur"]["failed_visitors"] for r in out["series"]) == totals["failed_visitors"]
+
+
+def test_one_visitor_retrying_dead_links_counts_once():
+    # The production case: one hash, most likely a script, retried dead links
+    # hundreds of times while the platform worked for everyone else.
+    rows = [(f"2026-09-20 10:{i // 60:02d}:{i % 60:02d}", "fetch", "not_found", None, "bot",
+             "twitter") for i in range(500)]
+    rows += [("2026-09-20 12:00:00", "fetch", "ok", None, f"g{i}", "twitter") for i in range(9)]
+    out = compute_report(seeded(rows), "7d", 0, NOW)
+    totals = out["totals"]
+    assert totals["fetches"] == 509
+    assert totals["worked_visitors"] == 9
+    assert totals["failed_visitors"] == 1
+    assert totals["upstream_visitors"] == 0
+    assert out["outcomes"] == [{"outcome": "ok", "count": 9}, {"outcome": "not_found", "count": 1}]
+    point = out["series"][3]
+    assert point["key"] == "2026-09-20"
+    assert point["cur"]["failed_visitors"] == 1
+    assert point["cur"]["fetches"] == 509
+    assert out["platforms"] == [{"platform": "twitter", "fetches": 509, "downloads": 0,
+                                 "worked_visitors": 9, "failed_visitors": 1}]
+
+
+def test_many_visitors_failing_still_shows():
+    # A real, widespread problem must not be hidden: six people failing and four
+    # working is six failed visitor-days against four.
+    rows = [("2026-09-20 10:00:00", "fetch", "not_found", None, f"f{i}", "twitter")
+            for i in range(6)]
+    rows += [("2026-09-20 11:00:00", "fetch", "ok", None, f"w{i}", "twitter") for i in range(4)]
+    out = compute_report(seeded(rows), "7d", 0, NOW)
+    assert out["totals"]["worked_visitors"] == 4
+    assert out["totals"]["failed_visitors"] == 6
+
+
+def test_two_failure_kinds_in_one_day_land_once_by_the_order():
+    s = seeded([
+        # a: upstream_error outranks not_found, and the later ok does not undo it
+        ("2026-09-20 10:00:00", "fetch", "not_found", None, "a", "twitter"),
+        ("2026-09-20 10:01:00", "fetch", "upstream_error", None, "a", "twitter"),
+        ("2026-09-20 10:02:00", "fetch", "ok", None, "a", "twitter"),
+        # b: no_video outranks invalid_url
+        ("2026-09-20 11:00:00", "fetch", "invalid_url", None, "b", "twitter"),
+        ("2026-09-20 11:01:00", "fetch", "no_video", None, "b", "twitter"),
+        # c: not_found outranks private_or_restricted
+        ("2026-09-20 12:00:00", "fetch", "private_or_restricted", None, "c", "twitter"),
+        ("2026-09-20 12:01:00", "fetch", "not_found", None, "c", "twitter"),
+    ])
+    out = compute_report(s, "7d", 0, NOW)
+    assert out["totals"]["failed_visitors"] == 3
+    assert out["totals"]["worked_visitors"] == 0
+    assert out["totals"]["upstream_visitors"] == 1
+    assert out["outcomes"] == [
+        {"outcome": "no_video", "count": 1},
+        {"outcome": "not_found", "count": 1},
+        {"outcome": "upstream_error", "count": 1},
+    ]
+    _assert_spec_invariants(out)
+    _assert_spec_invariants(compute_report(_seed_week(), "7d", 0, NOW))
+
+
+def test_an_unlisted_outcome_ranks_after_invalid_url_by_name():
+    # A future error code is still a failure: it ranks after every listed one,
+    # and two unlisted codes go by name.
+    s = seeded([
+        ("2026-09-20 10:00:00", "fetch", "invalid_url", None, "a", "twitter"),
+        ("2026-09-20 10:01:00", "fetch", "zz_new", None, "a", "twitter"),
+        ("2026-09-20 11:00:00", "fetch", "rate_limited", None, "b", "twitter"),
+        ("2026-09-20 11:01:00", "fetch", "aa_new", None, "b", "twitter"),
+    ])
+    out = compute_report(s, "7d", 0, NOW)
+    assert out["outcomes"] == [{"outcome": "aa_new", "count": 1},
+                               {"outcome": "invalid_url", "count": 1}]
+    assert out["totals"]["failed_visitors"] == 2
+
+
+def test_local_midnight_splits_one_hash_into_two_visitor_days():
+    # tz +360 puts local midnight at 18:00 UTC: 17:50 and 18:10 UTC are local
+    # 09-20 23:50 and 09-21 00:10, so one hash is two failed visitor-days, and
+    # the totals, the outcomes, the daily series and the platforms agree on it.
+    s = seeded([
+        ("2026-09-20 17:50:00", "fetch", "not_found", None, "x", "twitter"),
+        ("2026-09-20 18:10:00", "fetch", "not_found", None, "x", "twitter"),
+    ])
+    out = compute_report(s, "7d", 360, NOW)
+    assert out["totals"]["failed_visitors"] == 2
+    assert out["outcomes"] == [{"outcome": "not_found", "count": 2}]
+    by_key = {r["key"]: r["cur"] for r in out["series"]}
+    assert by_key["2026-09-20"]["failed_visitors"] == 1
+    assert by_key["2026-09-21"]["failed_visitors"] == 1
+    assert out["platforms"] == [{"platform": "twitter", "fetches": 2, "downloads": 0,
+                                 "worked_visitors": 0, "failed_visitors": 2}]
+    _assert_spec_invariants(out)
+
+
+def test_two_platforms_one_day_work_on_one_fail_on_the_other():
+    # Worked on twitter and failed on tiktok: each platform counts its own
+    # visitor-day, and overall the day had a failure, so it is failed.
+    s = seeded([
+        ("2026-09-20 10:00:00", "fetch", "ok", None, "m", "twitter"),
+        ("2026-09-20 10:01:00", "fetch", "not_found", None, "m", "tiktok"),
+    ])
+    out = compute_report(s, "7d", 0, NOW)
+    assert out["platforms"] == [
+        {"platform": "tiktok", "fetches": 1, "downloads": 0, "worked_visitors": 0,
+         "failed_visitors": 1},
+        {"platform": "twitter", "fetches": 1, "downloads": 0, "worked_visitors": 1,
+         "failed_visitors": 0},
+    ]
+    assert out["totals"]["worked_visitors"] == 0
+    assert out["totals"]["failed_visitors"] == 1
+
+
+def test_no_result_is_neither_worked_nor_failed():
+    # "n" only made a fetch that recorded no outcome, and reddit only has a
+    # download in the window: neither is a worked or a failed visitor-day.
+    s = seeded([
+        ("2026-09-20 10:00:00", "fetch", None, None, "n", "twitter"),
+        ("2026-09-20 10:01:00", "download", "hd", None, "d", "reddit"),
+    ])
+    out = compute_report(s, "7d", 0, NOW)
+    assert out["totals"]["fetches"] == 1
+    assert out["totals"]["worked_visitors"] == 0
+    assert out["totals"]["failed_visitors"] == 0
+    assert out["outcomes"] == []
+    assert out["platforms"] == [
+        {"platform": "twitter", "fetches": 1, "downloads": 0, "worked_visitors": 0,
+         "failed_visitors": 0},
+        {"platform": "reddit", "fetches": 0, "downloads": 1, "worked_visitors": 0,
+         "failed_visitors": 0},
+    ]
+
+
+def test_hourly_buckets_count_a_visitor_in_each_hour_they_failed():
+    # One failed visitor-day in the total, but it shows in both hours it failed
+    # in, as the visitors line already does.
+    s = seeded([
+        ("2026-09-23 03:10:00", "fetch", "not_found", None, "h", "twitter"),
+        ("2026-09-23 05:20:00", "fetch", "not_found", None, "h", "twitter"),
+    ])
+    out = compute_report(s, "today", 0, NOW)
+    assert out["totals"]["failed_visitors"] == 1
+    assert out["series"][3]["cur"]["failed_visitors"] == 1
+    assert out["series"][5]["cur"]["failed_visitors"] == 1
+
+
+def test_live_counts_visitors_who_hit_a_resolver_error():
+    rows = [(at(minutes=-2), "fetch", "upstream_error", None, "a", "reddit")] * 5
+    rows += [
+        (at(minutes=-2), "fetch", "upstream_error", None, "b", "reddit"),
+        (at(minutes=-2), "fetch", "not_found", None, "c", "twitter"),
+    ]
+    assert compute_report(seeded(rows), "7d", 0, NOW)["live"] == {
+        "active_now": 3, "fetches_last_hour": 7, "upstream_visitors_last_hour": 2,
     }

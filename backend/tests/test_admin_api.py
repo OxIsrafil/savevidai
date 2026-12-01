@@ -18,9 +18,9 @@ REPORT_KEYS = {
     "live",
 }
 TOTAL_KEYS = {
-    "visitors", "page_views", "fetches", "ok_fetches", "failed_fetches", "upstream_errors",
-    "downloads", "downloaded_visitors", "new_visitors", "returning_visitors", "complete_days",
-    "complete_day_visitors",
+    "visitors", "page_views", "fetches", "worked_visitors", "failed_visitors",
+    "upstream_visitors", "downloads", "downloaded_visitors", "new_visitors", "returning_visitors",
+    "complete_days", "complete_day_visitors",
 }
 
 
@@ -180,11 +180,13 @@ def test_report_counts_a_recent_event_in_totals_and_live(enabled_client):
     body = client.get("/api/admin/report?range=7d&tz=0").json()
     assert body["totals"]["page_views"] == 1
     assert body["totals"]["fetches"] == 1
-    assert body["totals"]["upstream_errors"] == 1
+    assert body["totals"]["upstream_visitors"] == 1
     assert body["totals"]["visitors"] == 1
-    assert body["live"] == {"active_now": 1, "fetches_last_hour": 1, "upstream_last_hour": 1}
+    assert body["live"] == {"active_now": 1, "fetches_last_hour": 1,
+                            "upstream_visitors_last_hour": 1}
     assert body["funnel"] == {"visitors": 1, "fetched": 1, "got_result": 0, "downloaded": 0}
-    assert body["platforms"] == [{"platform": "twitter", "fetches": 1, "ok": 0, "downloads": 0}]
+    assert body["platforms"] == [{"platform": "twitter", "fetches": 1, "downloads": 0,
+                                  "worked_visitors": 0, "failed_visitors": 1}]
     assert body["countries"] == [{"country": "BD", "visitors": 1},
                                  {"country": "unknown", "visitors": 0}]
     assert body["peak"]["count"] == 1
