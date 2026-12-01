@@ -1,10 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { forgetFollowTap, rememberFollowTap } from "../lib/followGate";
 import { enShared } from "../locales/en";
 import { esShared } from "../locales/es";
 import { hiShared } from "../locales/hi";
+import { tapFollow } from "../test/tapFollow";
 import { FollowPopup } from "./FollowPopup";
+
+// Every test starts in a browser that has never tapped Follow.
+beforeEach(() => forgetFollowTap());
+afterEach(() => vi.restoreAllMocks());
 
 // Copy, handle and URL are pinned as literals rather than read back from the
 // tables or lib/social.ts, so a drifted string fails here.
@@ -17,6 +23,7 @@ const LOCALES = [
     follow: "Follow @israfilv2",
     newTab: "(opens in a new tab)",
     download: "Download",
+    locked: "Follow first, then your download unlocks.",
     close: "Close",
   },
   {
@@ -27,6 +34,7 @@ const LOCALES = [
     follow: "Seguir a @israfilv2",
     newTab: "(se abre en una pestaña nueva)",
     download: "Descargar",
+    locked: "Sígueme primero y la descarga se desbloquea.",
     close: "Cerrar",
   },
   {
@@ -37,6 +45,7 @@ const LOCALES = [
     follow: "@israfilv2 को फ़ॉलो करें",
     newTab: "(नए टैब में खुलता है)",
     download: "डाउनलोड करें",
+    locked: "पहले फ़ॉलो करें, फिर डाउनलोड अनलॉक हो जाएगा।",
     close: "बंद करें",
   },
 ];
@@ -45,7 +54,15 @@ function renderPopup(strings = enShared.followPopup) {
   const onDownload = vi.fn();
   const onClose = vi.fn();
   const utils = render(<FollowPopup strings={strings} onDownload={onDownload} onClose={onClose} />);
-  return { ...utils, onDownload, onClose, dialog: screen.getByRole("dialog") };
+  const dialog = screen.getByRole("dialog");
+  return {
+    ...utils,
+    onDownload,
+    onClose,
+    dialog,
+    follow: () => within(dialog).getByRole("link"),
+    download: () => within(dialog).getByRole("button", { name: strings.download }),
+  };
 }
 
 test.each(LOCALES)("$locale popup renders its copy, named by its title", (c) => {
@@ -60,12 +77,68 @@ test.each(LOCALES)("$locale popup renders its copy, named by its title", (c) => 
   expect(within(dialog).getByRole("button", { name: c.close })).toBeInTheDocument();
 });
 
+test.each(LOCALES)("$locale Download is locked until Follow is tapped, and says why", (c) => {
+  const { dialog, download, follow } = renderPopup(c.strings);
+  expect(download()).toBeDisabled();
+  expect(download()).toHaveAccessibleDescription(c.locked);
+  tapFollow(follow());
+  expect(download()).toBeEnabled();
+  expect(within(dialog).queryByText(c.locked)).toBeNull();
+});
+
+test("a locked Download does nothing", async () => {
+  const { download, onDownload, onClose } = renderPopup();
+  await userEvent.click(download());
+  expect(onDownload).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("tapping Follow unlocks Download, moves focus to it, and remembers the tap", async () => {
+  const { download, follow, onDownload } = renderPopup();
+  tapFollow(follow());
+  expect(download()).toHaveFocus();
+  expect(localStorage.getItem("svai_followed")).toBe("1");
+  await userEvent.click(download());
+  expect(onDownload).toHaveBeenCalledTimes(1);
+});
+
+test("a middle-click on Follow unlocks too; a right-click does not", () => {
+  const { download, follow } = renderPopup();
+  fireEvent(follow(), new MouseEvent("auxclick", { bubbles: true, button: 2 }));
+  expect(download()).toBeDisabled();
+  fireEvent(follow(), new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(download()).toBeEnabled();
+});
+
+test("once this browser has tapped Follow, the next popup opens unlocked", () => {
+  const first = renderPopup();
+  tapFollow(first.follow());
+  first.unmount();
+  const { download } = renderPopup();
+  expect(download()).toBeEnabled();
+  expect(download()).toHaveFocus();
+});
+
+test("a browser that refuses storage stays unlocked for the rest of the page", () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error("SecurityError");
+  });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("SecurityError");
+  });
+  const first = renderPopup();
+  expect(first.download()).toBeDisabled();
+  tapFollow(first.follow());
+  expect(first.download()).toBeEnabled();
+  first.unmount();
+  expect(renderPopup().download()).toBeEnabled();
+});
+
 test("the Follow link opens the X profile in a new tab", () => {
-  const { dialog } = renderPopup();
-  const link = within(dialog).getByRole("link");
-  expect(link).toHaveAttribute("href", "https://x.com/israfilv2");
-  expect(link).toHaveAttribute("target", "_blank");
-  expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  const { follow } = renderPopup();
+  expect(follow()).toHaveAttribute("href", "https://x.com/israfilv2");
+  expect(follow()).toHaveAttribute("target", "_blank");
+  expect(follow()).toHaveAttribute("rel", "noopener noreferrer");
 });
 
 test("the X logo is inline and decorative: no image request, nothing read aloud", () => {
@@ -82,12 +155,22 @@ test("renders in a portal on document.body, outside the tree that opened it", ()
   expect(document.body).toContainElement(dialog);
 });
 
-test("focus lands on Download when the popup opens", () => {
-  renderPopup();
-  expect(screen.getByRole("button", { name: "Download" })).toHaveFocus();
+test("focus lands on Follow when the popup opens locked", () => {
+  const { follow } = renderPopup();
+  expect(follow()).toHaveFocus();
 });
 
-test("Tab and Shift+Tab cycle inside the dialog", async () => {
+test("focus lands on Download when the popup opens unlocked", () => {
+  rememberFollowTap();
+  const { download } = renderPopup();
+  expect(download()).toHaveFocus();
+});
+
+test.each([
+  ["locked", false, 2],
+  ["unlocked", true, 3],
+])("Tab and Shift+Tab cycle inside the %s dialog", async (_state, unlocked, stops) => {
+  if (unlocked) rememberFollowTap();
   const { dialog } = renderPopup();
   const inside = () => expect(dialog).toContainElement(document.activeElement as HTMLElement);
   const seen = new Set<Element | null>();
@@ -96,8 +179,8 @@ test("Tab and Shift+Tab cycle inside the dialog", async () => {
     inside();
     seen.add(document.activeElement);
   }
-  // Link, Download and Close all get visited, and focus never leaves.
-  expect(seen.size).toBe(3);
+  // Link and Close always, Download only once it is unlocked; focus never leaves.
+  expect(seen.size).toBe(stops);
   for (let i = 0; i < 4; i++) {
     await userEvent.tab({ shift: true });
     inside();
@@ -105,8 +188,9 @@ test("Tab and Shift+Tab cycle inside the dialog", async () => {
 });
 
 test("Download calls onDownload only; the close paths call onClose only", async () => {
-  const { dialog, onDownload, onClose } = renderPopup();
-  await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
+  rememberFollowTap();
+  const { download, onDownload, onClose } = renderPopup();
+  await userEvent.click(download());
   expect(onDownload).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
 });

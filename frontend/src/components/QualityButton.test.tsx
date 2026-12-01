@@ -1,8 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Variant } from "../lib/api";
+import { forgetFollowTap } from "../lib/followGate";
+import { tapFollow } from "../test/tapFollow";
 import { QualityButton } from "./QualityButton";
+
+// Every test starts in a browser that has never tapped Follow.
+beforeEach(() => forgetFollowTap());
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -46,10 +51,13 @@ function captureSavedNames(): string[] {
   return names;
 }
 
-// A save click opens the follow popup; the download starts from its Download button.
+// A save click opens the follow popup; Follow unlocks its Download button, and
+// the download starts from there.
 async function saveThroughPopup() {
   await userEvent.click(screen.getByRole("button", { name: /1280×720/ }));
-  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Download" }));
+  const dialog = screen.getByRole("dialog");
+  tapFollow(within(dialog).getByRole("link"));
+  await userEvent.click(within(dialog).getByRole("button", { name: "Download" }));
 }
 
 test("a save click opens the follow popup and starts no download", async () => {
@@ -109,14 +117,43 @@ test("a CDN refusal falls back to the proxy and the save still completes", async
   expect(saved).toEqual(["f.mp4"]);
 });
 
-test("focus moves to Download on open and back to the save button after Download", async () => {
+test("a browser that has not tapped Follow cannot start a download", async () => {
+  const fetchMock = stubCdnAndBeacon();
+  vi.stubGlobal("fetch", fetchMock);
+  render(<QualityButton variant={variant} filename="f.mp4" />);
+  const save = screen.getByRole("button", { name: /1280×720/ });
+  await userEvent.click(save);
+  const download = within(screen.getByRole("dialog")).getByRole("button", { name: "Download" });
+  expect(download).toBeDisabled();
+  await userEvent.click(download);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(save).toHaveAttribute("data-phase", "idle");
+});
+
+test("focus goes Follow, then Download once tapped, then back to the save button", async () => {
   vi.stubGlobal("fetch", stubCdnAndBeacon());
   render(<QualityButton variant={variant} filename="f.mp4" />);
   const save = screen.getByRole("button", { name: /1280×720/ });
   await userEvent.click(save);
-  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Download" })).toHaveFocus();
-  await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Download" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("link")).toHaveFocus();
+  tapFollow(within(dialog).getByRole("link"));
+  const download = within(dialog).getByRole("button", { name: "Download" });
+  expect(download).toHaveFocus();
+  await userEvent.click(download);
   expect(save).toHaveFocus();
+});
+
+test("after one Follow tap, the next save opens with Download ready", async () => {
+  vi.stubGlobal("fetch", stubCdnAndBeacon());
+  render(<QualityButton variant={variant} filename="f.mp4" />);
+  await saveThroughPopup();
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Saved/ }));
+  const download = within(screen.getByRole("dialog")).getByRole("button", { name: "Download" });
+  expect(download).toBeEnabled();
+  expect(download).toHaveFocus();
 });
 
 test.each([

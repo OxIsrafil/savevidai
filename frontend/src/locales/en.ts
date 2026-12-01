@@ -86,6 +86,7 @@ export const enShared: SharedStrings = {
     follow: "Follow {handle}",
     newTab: "(opens in a new tab)",
     download: "Download",
+    locked: "Follow first, then your download unlocks.",
     close: "Close",
   },
 

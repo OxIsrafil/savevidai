@@ -82,7 +82,8 @@ export type PhotoStrings = {
  * 2.16 follow popup, which a video save button opens before its download.
  * `follow` interpolates `{handle}` (the handle itself lives in lib/social.ts),
  * `line` carries no handle, and `newTab` is the Follow link's visually hidden
- * new-tab note.
+ * new-tab note. `locked` shows under the buttons, and describes Download, until
+ * a tap on Follow unlocks it.
  */
 export type FollowPopupStrings = {
   title: string;
@@ -90,6 +91,7 @@ export type FollowPopupStrings = {
   follow: string;
   newTab: string;
   download: string;
+  locked: string;
   close: string;
 };
 

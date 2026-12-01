@@ -87,6 +87,7 @@ export const esShared: SharedStrings = {
     follow: "Seguir a {handle}",
     newTab: "(se abre en una pestaña nueva)",
     download: "Descargar",
+    locked: "Sígueme primero y la descarga se desbloquea.",
     close: "Cerrar",
   },
 

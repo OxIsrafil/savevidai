@@ -1,15 +1,19 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
+import { hasTappedFollow, rememberFollowTap } from "../lib/followGate";
 import { EASE_OUT } from "../lib/motion";
 import { X_HANDLE, X_PROFILE_URL } from "../lib/social";
 import { enShared } from "../locales/en";
 import type { FollowPopupStrings } from "../locales/types";
 
 /**
- * The popup a video save button opens before its download starts. Following is
- * never required: Download always works, and every way out (Escape, the close
- * button, the backdrop) closes it without downloading anything.
+ * The popup a video save button opens before its download starts. Download is
+ * locked until this browser taps Follow, and one tap unlocks it for good
+ * (lib/followGate remembers it). Nothing can check that the visitor really
+ * followed: that would need them to sign in with X, so the tap is the unlock
+ * (owner decision, 2026-12-02). Every way out (Escape, the close button, the
+ * backdrop) closes it without downloading anything.
  *
  * Portaled to document.body so no card's overflow can clip it, and so it sits
  * outside the results' aria-live region.
@@ -24,19 +28,38 @@ export function FollowPopup({
   strings?: FollowPopupStrings;
 }) {
   const titleId = useId();
+  const lockedId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef<HTMLAnchorElement>(null);
   const downloadRef = useRef<HTMLButtonElement>(null);
   const reduceMotion = useReducedMotion();
+  const [unlocked, setUnlocked] = useState(hasTappedFollow);
 
-  // On open: focus the primary action and lock the page scroll behind the popup.
+  // On open: lock the page scroll behind the popup.
   useEffect(() => {
-    downloadRef.current?.focus();
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = overflow;
     };
   }, []);
+
+  // Focus sits on the one thing to do next: Follow while Download is locked,
+  // Download once it is open (on open, and again right after the unlocking tap,
+  // so a visitor back from X lands on it).
+  useEffect(() => {
+    (unlocked ? downloadRef : followRef).current?.focus();
+  }, [unlocked]);
+
+  // The Follow link opens X in a new tab and unlocks Download here. A middle
+  // click opens it too (in a background tab), so it counts; a right click does not.
+  function unlock() {
+    rememberFollowTap();
+    setUnlocked(true);
+  }
+  function unlockOnMiddleClick(e: MouseEvent<HTMLAnchorElement>) {
+    if (e.button === 1) unlock();
+  }
 
   // On the document rather than the card, so Escape works wherever focus is.
   useEffect(() => {
@@ -110,9 +133,12 @@ export function FollowPopup({
             accessible name spaced. */}
         <div className="mt-6 flex flex-wrap gap-3 max-[400px]:flex-col">
           <a
+            ref={followRef}
             href={X_PROFILE_URL}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={unlock}
+            onAuxClick={unlockOnMiddleClick}
             className="inline-flex flex-1 items-center justify-center whitespace-nowrap rounded-full border border-transparent bg-black px-[1.15rem] py-[0.65rem] font-semibold text-white! transition hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] dark:bg-white dark:text-black! dark:hover:bg-neutral-200"
           >
             {strings.follow.replace("{handle}", `@${X_HANDLE}`)}{" "}
@@ -122,11 +148,19 @@ export function FollowPopup({
             ref={downloadRef}
             type="button"
             onClick={onDownload}
-            className="quality-btn quality-btn-primary flex-1 whitespace-nowrap font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            disabled={!unlocked}
+            aria-describedby={unlocked ? undefined : lockedId}
+            className="quality-btn quality-btn-primary inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
+            {!unlocked && <LockIcon />}
             {strings.download}
           </button>
         </div>
+        {!unlocked && (
+          <p id={lockedId} className="mt-3 text-sm text-[var(--muted)]">
+            {strings.locked}
+          </p>
+        )}
 
         <button
           type="button"
@@ -139,6 +173,24 @@ export function FollowPopup({
       </motion.div>
     </div>,
     document.body,
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
   );
 }
 

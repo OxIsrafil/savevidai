@@ -486,6 +486,16 @@ a.platform-card:hover {
   background: var(--accent-press);
   border-color: transparent;
 }
+/* The follow popup's Download before the Follow tap: dimmed, no hover lift. */
+.quality-btn:disabled,
+.quality-btn:disabled:hover {
+  cursor: not-allowed;
+  opacity: 0.5;
+  box-shadow: none;
+}
+.quality-btn-primary:disabled:hover {
+  background: var(--accent);
+}
 .quality-fill {
   position: absolute;
   inset: 0;

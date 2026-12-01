@@ -91,6 +91,7 @@ export const hiShared: SharedStrings = {
     follow: "{handle} को फ़ॉलो करें",
     newTab: "(नए टैब में खुलता है)",
     download: "डाउनलोड करें",
+    locked: "पहले फ़ॉलो करें, फिर डाउनलोड अनलॉक हो जाएगा।",
     close: "बंद करें",
   },
 

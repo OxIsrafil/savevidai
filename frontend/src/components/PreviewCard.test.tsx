@@ -1,11 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MediaItem, ResolveResponse } from "../lib/api";
+import { forgetFollowTap } from "../lib/followGate";
 import { esShared } from "../locales/es";
 import { hiShared } from "../locales/hi";
 import { PreviewCard } from "./PreviewCard";
 
+// Every test starts in a browser that has never tapped Follow.
+beforeEach(() => forgetFollowTap());
 afterEach(() => vi.unstubAllGlobals());
 
 const DATA: ResolveResponse = {
@@ -77,14 +80,29 @@ test("thumbnail-bearing video keeps the img preview, no video element", () => {
 // pin the card's side: every video and GIF save button goes through it, in the
 // page's language, and the photo and sound buttons do not.
 test.each([
-  { locale: "es", strings: esShared, title: "Sígueme en X", download: "Descargar" },
-  { locale: "hi", strings: hiShared, title: "X पर मुझे फ़ॉलो करें", download: "डाउनलोड करें" },
-])("$locale video save buttons open the popup in that language", async ({ strings, title, download }) => {
+  {
+    locale: "es",
+    strings: esShared,
+    title: "Sígueme en X",
+    download: "Descargar",
+    locked: "Sígueme primero y la descarga se desbloquea.",
+  },
+  {
+    locale: "hi",
+    strings: hiShared,
+    title: "X पर मुझे फ़ॉलो करें",
+    download: "डाउनलोड करें",
+    locked: "पहले फ़ॉलो करें, फिर डाउनलोड अनलॉक हो जाएगा।",
+  },
+])("$locale video save buttons open the locked popup in that language", async (c) => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
-  render(<PreviewCard data={DATA} strings={strings} />);
+  render(<PreviewCard data={DATA} strings={c.strings} />);
   await userEvent.click(screen.getByRole("button", { name: /1280×720/ }));
-  const dialog = screen.getByRole("dialog", { name: title });
-  expect(within(dialog).getByRole("button", { name: download })).toHaveFocus();
+  const dialog = screen.getByRole("dialog", { name: c.title });
+  expect(within(dialog).getByRole("link")).toHaveFocus();
+  const download = within(dialog).getByRole("button", { name: c.download });
+  expect(download).toBeDisabled();
+  expect(download).toHaveAccessibleDescription(c.locked);
 });
 
 test("GIF save buttons open the popup too", async () => {
