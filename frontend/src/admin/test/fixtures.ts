@@ -78,10 +78,10 @@ export const REPORT_7D: Report = {
   ],
   platforms: [
     { platform: "twitter", fetches: 1684, downloads: 1389, worked_visitors: 760, failed_visitors: 62 },
-    { platform: "tiktok", fetches: 612, downloads: 503, worked_visitors: 270, failed_visitors: 32 },
-    { platform: "instagram", fetches: 298, downloads: 236, worked_visitors: 118, failed_visitors: 22 },
-    { platform: "reddit", fetches: 141, downloads: 112, worked_visitors: 60, failed_visitors: 7 },
-    { platform: "facebook", fetches: 77, downloads: 70, worked_visitors: 32, failed_visitors: 5 },
+    { platform: "tiktok", fetches: 612, downloads: 503, worked_visitors: 270, failed_visitors: 40 },
+    { platform: "instagram", fetches: 298, downloads: 236, worked_visitors: 118, failed_visitors: 28 },
+    { platform: "reddit", fetches: 141, downloads: 112, worked_visitors: 60, failed_visitors: 10 },
+    { platform: "facebook", fetches: 77, downloads: 70, worked_visitors: 32, failed_visitors: 8 },
   ],
   qualities: [
     { quality: "1080p", count: 1102 },
@@ -234,8 +234,8 @@ export const REPORT_TODAY: Report = {
   platforms: [
     { platform: "twitter", fetches: 168, downloads: 139, worked_visitors: 77, failed_visitors: 6 },
     { platform: "tiktok", fetches: 61, downloads: 50, worked_visitors: 28, failed_visitors: 2 },
-    { platform: "instagram", fetches: 30, downloads: 24, worked_visitors: 12, failed_visitors: 3 },
-    { platform: "reddit", fetches: 14, downloads: 12, worked_visitors: 6, failed_visitors: 1 },
+    { platform: "instagram", fetches: 30, downloads: 24, worked_visitors: 12, failed_visitors: 4 },
+    { platform: "reddit", fetches: 14, downloads: 12, worked_visitors: 6, failed_visitors: 2 },
     { platform: "facebook", fetches: 7, downloads: 7, worked_visitors: 3, failed_visitors: 0 },
   ],
   qualities: [

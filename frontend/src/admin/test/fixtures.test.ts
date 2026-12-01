@@ -40,6 +40,12 @@ function checkShape(r: Report) {
   // Platforms count only fetches with a platform (spec B3), so they can sum to less.
   expect(sum(r.platforms.map((p) => p.fetches))).toBeLessThanOrEqual(r.totals.fetches);
   expect(r.platforms.every((p) => p.worked_visitors + p.failed_visitors <= p.fetches)).toBe(true);
+  // When every fetch has a platform, each visitor-day that worked (or failed) did so on at least one
+  // platform, so the platform counts add up to at least the totals.
+  if (sum(r.platforms.map((p) => p.fetches)) === r.totals.fetches) {
+    expect(sum(r.platforms.map((p) => p.worked_visitors))).toBeGreaterThanOrEqual(worked);
+    expect(sum(r.platforms.map((p) => p.failed_visitors))).toBeGreaterThanOrEqual(failed);
+  }
   expect(sum(r.platforms.map((p) => p.downloads))).toBe(r.totals.downloads);
   expect(sum(r.qualities.map((q) => q.count))).toBe(r.totals.downloads);
   expect(sum(r.hours.map((h) => h.fetches))).toBe(r.totals.fetches);
