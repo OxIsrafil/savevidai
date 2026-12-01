@@ -9,8 +9,8 @@
 
 Twitter/X video downloader. Paste a post link, see a preview, pick a quality, and
 download. No fake download buttons. A "Follow me on X" popup shows before each video
-download (following is optional), and the file itself still saves straight to your
-device.
+download: its Download button unlocks after one tap on Follow, that browser stays
+unlocked, and the file itself still saves straight to your device.
 
 **Live site:** https://savevidai.israfill.dev
 
