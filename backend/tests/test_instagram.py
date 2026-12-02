@@ -216,3 +216,42 @@ def test_other_answers_are_not_asked_again(monkeypatch, status, code):
         ig.extract_instagram(SC)
     assert e.value.code == code
     assert len(calls) == 1
+
+
+def _scripted_get(monkeypatch, *steps):
+    """Like _queue_get, but a step that is an exception is raised instead of returned."""
+    import app.instagram as ig
+
+    calls: list = []
+    queue = list(steps)
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        step = queue.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    monkeypatch.setattr(ig.httpx, "get", fake_get)
+    return calls
+
+
+def test_network_error_on_the_second_ask_is_upstream(monkeypatch):
+    import app.instagram as ig
+
+    calls = _scripted_get(monkeypatch, httpx.Response(504), httpx.ReadTimeout("slow"))
+    with pytest.raises(AppError) as e:
+        ig.extract_instagram(SC)
+    assert e.value.code == "upstream_error"
+    assert len(calls) == 2
+
+
+def test_network_error_on_the_first_ask_is_not_retried(monkeypatch):
+    import app.instagram as ig
+
+    calls = _scripted_get(monkeypatch, httpx.ReadTimeout("slow"),
+                          httpx.Response(302, headers={"location": VIDEO}))
+    with pytest.raises(AppError) as e:
+        ig.extract_instagram(SC)
+    assert e.value.code == "upstream_error"
+    assert len(calls) == 1
