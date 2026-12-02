@@ -149,3 +149,70 @@ def test_guarded_mapper_never_500s(monkeypatch):
     with pytest.raises(AppError) as e:
         _map_guarded(SC, 302, VIDEO)
     assert e.value.code == "upstream_error"
+
+
+def _queue_get(monkeypatch, *responses):
+    """Fake kkinstagram answering with these responses in order; returns the call log."""
+    import app.instagram as ig
+
+    calls: list = []
+    queue = list(responses)
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return queue.pop(0)
+
+    monkeypatch.setattr(ig.httpx, "get", fake_get)
+    return calls
+
+
+def test_cold_miss_504_then_bounce_is_not_found(monkeypatch):
+    # kkinstagram answers a post it cannot serve with a slow 504 first and caches the
+    # real answer, so asking again at once gets the bounce: the visitor should see
+    # not_found on the first try, not an upstream_error (verified live 2026-12-02).
+    import app.instagram as ig
+
+    calls = _queue_get(
+        monkeypatch,
+        httpx.Response(504),
+        httpx.Response(302, headers={"location": f"https://www.instagram.com/reel/{SC}/"}),
+    )
+    with pytest.raises(AppError) as e:
+        ig.extract_instagram(SC)
+    assert e.value.code == "not_found"
+    assert len(calls) == 2
+    assert calls[0] == calls[1]
+
+
+def test_transient_504_then_media_resolves(monkeypatch):
+    import app.instagram as ig
+
+    calls = _queue_get(monkeypatch, httpx.Response(504),
+                       httpx.Response(302, headers={"location": VIDEO}))
+    res = ig.extract_instagram(SC)
+    assert res.items[0].variants[0].url == VIDEO
+    assert len(calls) == 2
+
+
+def test_two_504s_stay_upstream_and_ask_only_twice(monkeypatch):
+    import app.instagram as ig
+
+    calls = _queue_get(monkeypatch, httpx.Response(504), httpx.Response(504),
+                       httpx.Response(302, headers={"location": VIDEO}))
+    with pytest.raises(AppError) as e:
+        ig.extract_instagram(SC)
+    assert e.value.code == "upstream_error"
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("status,code", [(500, "upstream_error"), (503, "upstream_error"),
+                                         (404, "not_found")])
+def test_other_answers_are_not_asked_again(monkeypatch, status, code):
+    import app.instagram as ig
+
+    calls = _queue_get(monkeypatch, httpx.Response(status),
+                       httpx.Response(302, headers={"location": VIDEO}))
+    with pytest.raises(AppError) as e:
+        ig.extract_instagram(SC)
+    assert e.value.code == code
+    assert len(calls) == 1

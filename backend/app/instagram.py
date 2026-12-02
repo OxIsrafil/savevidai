@@ -13,7 +13,9 @@ fxtwitter -> vxtwitter). kkinstagram gates the media redirect on embed-crawler
 user agents, so the UA carries the Discordbot token alongside our own identity;
 if resolves start failing with upstream_error, check this gate first. A bounce
 back to the post's own instagram.com page instead of a CDN Location means the
-post is gone, so that shape maps to not_found (verified 2026-09-06).
+post is gone, so that shape maps to not_found (verified 2026-09-06). kkinstagram
+answers the first request for a post it cannot serve with a slow 504 and caches the
+real answer, so a 504 is asked once more straight away (verified 2026-12-02).
 """
 import logging
 from urllib.parse import urlparse
@@ -38,8 +40,9 @@ _UA = "SaveVidAI/1.0 (compatible; Discordbot/2.0; +https://savevidai.israfill.de
 INSTAGRAM_MEDIA_HOSTS = ("cdninstagram.com", "fbcdn.net")
 # Instagram's own site (not its CDN). kkinstagram answers a removed post with a
 # 302 back to the post's own instagram.com URL instead of a CDN Location
-# (verified live 2026-09-06 against two removed reels); never-existed shortcodes
-# 504 instead, and 504 also happens transiently for live posts, so 504 stays
+# (verified live 2026-09-06 against two removed reels). The first request for such
+# a post is a slow 504 and only the next one bounces (verified 2026-12-02), which is
+# why extract_instagram asks once more after a 504; a second 504 stays
 # upstream_error. This tuple is NOT part of the /api/proxy allowlist and must
 # never be merged into INSTAGRAM_MEDIA_HOSTS.
 _INSTAGRAM_SITE_HOSTS = ("instagram.com",)
@@ -49,13 +52,23 @@ _REDIRECTS = (301, 302, 303, 307, 308)
 
 
 def extract_instagram(shortcode: str) -> ResolveResponse:
+    resp = _ask(shortcode)
+    if resp.status_code == 504:
+        # kkinstagram's cold miss: a post it has not seen and cannot serve gets a slow
+        # 504 while it caches the real answer, so asking once more at once returns that
+        # answer in about 0.1s (the bounce for a removed post, or the media for a live
+        # post whose 504 was transient). Verified live 2026-12-02. Only once, only 504.
+        resp = _ask(shortcode)
+    return _map_guarded(shortcode, resp.status_code, resp.headers.get("location"))
+
+
+def _ask(shortcode: str) -> httpx.Response:
     try:
-        resp = httpx.get(f"{_FIXER}/reel/{shortcode}", headers={"User-Agent": _UA},
+        return httpx.get(f"{_FIXER}/reel/{shortcode}", headers={"User-Agent": _UA},
                          timeout=12.0, follow_redirects=False)
     except httpx.HTTPError as exc:
         logger.warning("instagram fetch failed for %s: %r", shortcode, exc)
         raise app_error(UPSTREAM) from exc
-    return _map_guarded(shortcode, resp.status_code, resp.headers.get("location"))
 
 
 def _map_guarded(shortcode: str, status: int, location: str | None) -> ResolveResponse:
